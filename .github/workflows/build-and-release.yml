@@ -381,16 +381,88 @@ jobs:
               curl -sS -X DELETE "${api_base}/releases/${release_id}/attach_files/${old_id}?access_token=${GITEE_TOKEN}" >/dev/null || true
             done
 
-            echo "  上传附件到 Gitee Release: $asset_name"
-            upload_resp=$(curl -sS -w "\n%{http_code}" -X POST "${api_base}/releases/${release_id}/attach_files" \
-              -F "access_token=${GITEE_TOKEN}" \
-              -F "file=@${asset}")
-            upload_code=$(echo "$upload_resp" | tail -n1)
-            upload_body=$(echo "$upload_resp" | sed '$d')
-            if [[ "$upload_code" != "201" && "$upload_code" != "200" ]]; then
-              echo "Error: 上传附件 $asset_name 到 Gitee 失败 (HTTP $upload_code): $upload_body" >&2
-              exit 1
-            fi
+            asset_size=$(stat -c%s "$asset")
+            echo "  开始上传附件到 Gitee Release: $asset_name ($(awk "BEGIN{printf \"%.2f MB\", $asset_size/1048576}"))"
+
+            # 使用流式 multipart 上传并在 GitHub Actions 日志中每 5 秒输出实时百分比、速度与耗时
+            python3 - "$api_base/releases/${release_id}/attach_files" "$asset" "$asset_name" << 'PYEOF'
+          import http.client, os, ssl, sys, time, urllib.parse, uuid
+
+          url, file_path, file_name = sys.argv[1], sys.argv[2], sys.argv[3]
+          token = os.environ["GITEE_TOKEN"]
+          file_size = os.path.getsize(file_path)
+
+          parsed = urllib.parse.urlparse(url)
+          boundary = f"----ChuImageBoundary{uuid.uuid4().hex}"
+
+          prefix = (
+              f"--{boundary}\r\n"
+              f"Content-Disposition: form-data; name=\"access_token\"\r\n\r\n"
+              f"{token}\r\n"
+              f"--{boundary}\r\n"
+              f"Content-Disposition: form-data; name=\"file\"; filename=\"{file_name}\"\r\n"
+              f"Content-Type: application/octet-stream\r\n\r\n"
+          ).encode("utf-8")
+          suffix = f"\r\n--{boundary}--\r\n".encode("utf-8")
+          total_body = len(prefix) + file_size + len(suffix)
+
+          max_attempts = 2
+          for attempt in range(1, max_attempts + 1):
+              try:
+                  conn = http.client.HTTPSConnection(parsed.hostname, parsed.port or 443, timeout=120, context=ssl.create_default_context())
+                  conn.putrequest("POST", parsed.path + (f"?{parsed.query}" if parsed.query else ""))
+                  conn.putheader("Content-Type", f"multipart/form-data; boundary={boundary}")
+                  conn.putheader("Content-Length", str(total_body))
+                  conn.putheader("User-Agent", "ChuImage-Release-CI/1.0")
+                  conn.endheaders()
+
+                  conn.send(prefix)
+                  sent = 0
+                  start_ts = time.monotonic()
+                  last_log_ts = start_ts
+                  last_sent = 0
+                  chunk_size = 256 * 1024
+
+                  with open(file_path, "rb") as f:
+                      while True:
+                          chunk = f.read(chunk_size)
+                          if not chunk:
+                              break
+                          conn.send(chunk)
+                          sent += len(chunk)
+                          now = time.monotonic()
+                          if now - last_log_ts >= 5.0 or sent == file_size:
+                              elapsed = max(0.001, now - start_ts)
+                              delta_t = max(0.001, now - last_log_ts)
+                              speed_mb = (sent - last_sent) / delta_t / 1048576.0
+                              pct = (sent / file_size * 100.0) if file_size > 0 else 100.0
+                              print(
+                                  f"    [{file_name}] 进度: {pct:5.1f}% "
+                                  f"({sent/1048576.0:.2f} / {file_size/1048576.0:.2f} MB) | "
+                                  f"速度: {speed_mb:.2f} MB/s | 耗时: {int(elapsed)}s",
+                                  flush=True,
+                              )
+                              last_log_ts = now
+                              last_sent = sent
+
+                  conn.send(suffix)
+                  resp = conn.getresponse()
+                  body = resp.read().decode("utf-8", errors="replace")
+                  conn.close()
+
+                  if resp.status in (200, 201):
+                      print(f"    [{file_name}] 上传完成 (HTTP {resp.status}, 总耗时 {int(time.monotonic() - start_ts)}s)", flush=True)
+                      sys.exit(0)
+
+                  print(f"Error: 上传附件 {file_name} 到 Gitee 失败 (HTTP {resp.status}): {body}", file=sys.stderr, flush=True)
+                  if attempt == max_attempts:
+                      sys.exit(1)
+              except Exception as exc:
+                  print(f"Warn: 第 {attempt} 次上传 {file_name} 异常: {exc}", file=sys.stderr, flush=True)
+                  if attempt == max_attempts:
+                      sys.exit(1)
+                  time.sleep(3)
+          PYEOF
           done
 
       - name: Write release summary

@@ -106,36 +106,53 @@ public partial class UpdateProvider : IUpdateProvider
     #region Private Methods
 
     /// <summary>
-    /// Core logic: fetch metadata -> parse -> compare version.
+    /// Core logic: fetch release metadata (Gitee first, GitHub fallback) -> parse -> compare version.
     /// </summary>
     private static async Task<UpdateCheckResult> CheckForUpdateCoreAsync(bool isScheduled, CancellationToken ct)
     {
-        var json = await FetchMetadataAsync(isScheduled, ct).ConfigureAwait(false);
-        if (string.IsNullOrEmpty(json))
+        Exception? lastError = null;
+
+        // 1. 优先从 Gitee Release 获取最新版本（国内访问快）
+        UpdateReleaseInfo? release = null;
+        try
         {
-            return UpdateCheckResult.Failed("Empty response from update server.");
+            release = await FetchGitReleaseAsync(UpdateConstants.GiteeLatestReleaseUrl, isGitee: true, ct)
+                .ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            lastError = ex;
+            Debug.WriteLine($"[UpdateProvider] Gitee check failed, falling back to GitHub: {ex.Message}");
         }
 
-        // parse manifest
-        var ctx = new UpdateManifestJsonContext();
-        var manifest = JsonSerializer.Deserialize(json, ctx.ChuImageVersionManifest);
-        if (manifest is null || !Version.TryParse(manifest.Version, out _))
+        // 2. Gitee 不可达或对应平台安装包尚未上传完毕时，自动回退到 GitHub Release
+        if (release is null)
         {
-            return UpdateCheckResult.Failed("Invalid update manifest format.");
+            try
+            {
+                release = await FetchGitReleaseAsync(UpdateConstants.GitHubLatestReleaseUrl, isGitee: false, ct)
+                    .ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                lastError = ex;
+                Debug.WriteLine($"[UpdateProvider] GitHub check failed: {ex.Message}");
+            }
         }
-
-        // select channel
-        var url = OperatingSystem.IsMacOS()
-            ? System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture == System.Runtime.InteropServices.Architecture.X64
-                ? manifest.IntelUrl : manifest.AppleUrl
-            : OperatingSystem.IsWindows() ? manifest.WinUrl : string.Empty;
-        if (!Uri.TryCreate(url, UriKind.Absolute, out var packageUri) || packageUri.Scheme != Uri.UriSchemeHttps)
-            return UpdateCheckResult.Failed("Invalid update download URL.");
-        var release = new UpdateReleaseInfo { Version = manifest.Version, PublishedDate = manifest.DateTime, UpdateUrl = url };
 
         if (release is null || string.IsNullOrEmpty(release.Version))
         {
-            return UpdateCheckResult.NoUpdate();
+            return UpdateCheckResult.Failed(
+                lastError?.Message ?? "无法从 Gitee 或 GitHub 获取有效更新信息。",
+                lastError);
         }
 
         // version comparison - already up-to-date, but keep the release so UI can show its info
@@ -149,17 +166,100 @@ public partial class UpdateProvider : IUpdateProvider
 
 
     /// <summary>
-    /// Fetches the metadata JSON from the update endpoint with size limits.
+    /// 从 Gitee 或 GitHub Latest Release API 拉取并解析当前平台对应的安装包信息。
     /// </summary>
-    private static async Task<string?> FetchMetadataAsync(bool isScheduled, CancellationToken ct)
+    private static async Task<UpdateReleaseInfo?> FetchGitReleaseAsync(string endpointUrl, bool isGitee, CancellationToken ct)
+    {
+        var json = await FetchJsonAsync(endpointUrl, ct).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(json)) return null;
+
+        var ctx = new UpdateManifestJsonContext();
+        var gitRelease = JsonSerializer.Deserialize(json, ctx.GitReleaseResponse);
+        if (gitRelease is null || string.IsNullOrWhiteSpace(gitRelease.TagName)) return null;
+
+        var version = gitRelease.TagName.Trim().TrimStart('v', 'V');
+        if (!Version.TryParse(version.Split('-')[0], out _)) return null;
+
+        var expectedFileName = GetExpectedPackageFileName(version);
+        if (string.IsNullOrEmpty(expectedFileName)) return null;
+
+        string? assetUrl = null;
+        if (gitRelease.Assets is not null)
+        {
+            foreach (var asset in gitRelease.Assets)
+            {
+                if (string.Equals(asset.Name, expectedFileName, StringComparison.OrdinalIgnoreCase)
+                    && Uri.TryCreate(asset.BrowserDownloadUrl, UriKind.Absolute, out var assetUri)
+                    && assetUri.Scheme == Uri.UriSchemeHttps)
+                {
+                    assetUrl = asset.BrowserDownloadUrl;
+                    break;
+                }
+            }
+        }
+
+        // 如果主源尚未匹配到当前平台安装包，返回 null 以便回退到备用源
+        if (string.IsNullOrEmpty(assetUrl)) return null;
+
+        var publishedDate = !string.IsNullOrWhiteSpace(gitRelease.PublishedAt)
+            ? gitRelease.PublishedAt
+            : gitRelease.CreatedAt;
+
+        var fallbackUrl = isGitee
+            ? $"{UpdateConstants.GitHubReleaseDownloadBaseUrl}/v{version}/{expectedFileName}"
+            : string.Empty;
+
+        var changelogUrl = !string.IsNullOrWhiteSpace(gitRelease.HtmlUrl)
+            ? gitRelease.HtmlUrl
+            : $"{UpdateConstants.GiteeReleasesPageUrl}/tag/v{version}";
+
+        return new UpdateReleaseInfo
+        {
+            Version = version,
+            Title = string.IsNullOrWhiteSpace(gitRelease.Name) ? $"ChuImage v{version}" : gitRelease.Name,
+            Description = gitRelease.Body ?? string.Empty,
+            PublishedDate = publishedDate,
+            UpdateUrl = assetUrl,
+            FallbackUpdateUrl = fallbackUrl,
+            ChangelogUrl = changelogUrl,
+        };
+    }
+
+
+    /// <summary>
+    /// 按当前操作系统与 CPU 架构返回对应的 Release 安装包文件名。
+    /// </summary>
+    private static string GetExpectedPackageFileName(string version)
+    {
+        if (OperatingSystem.IsMacOS())
+        {
+            var isX64 = System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture
+                == System.Runtime.InteropServices.Architecture.X64;
+            return isX64
+                ? $"ChuImage-{version}-mac-x64.zip"
+                : $"ChuImage-{version}-mac-arm64.zip";
+        }
+
+        if (OperatingSystem.IsWindows())
+        {
+            return $"ChuImage_{version}_win-x64.msi";
+        }
+
+        return string.Empty;
+    }
+
+
+    /// <summary>
+    /// Fetches JSON text from an HTTPS endpoint with size and timeout limits.
+    /// </summary>
+    private static async Task<string?> FetchJsonAsync(string url, CancellationToken ct)
     {
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        timeoutCts.CancelAfter(UpdateConstants.MetadataTimeout);
+        timeoutCts.CancelAfter(TimeSpan.FromSeconds(15));
 
-        using var request = new HttpRequestMessage(HttpMethod.Get, $"{UpdateConstants.MetadataUrl}/version.json?check={DateTimeOffset.UtcNow.ToUnixTimeSeconds()}");
-
-        // set per request: the value varies per check, so it cannot live on the shared client
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
         request.Headers.UserAgent.ParseAdd("ChuImage/1.0");
+        request.Headers.Accept.ParseAdd("application/json");
 
         using var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeoutCts.Token)
             .ConfigureAwait(false);

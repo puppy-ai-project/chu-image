@@ -23,14 +23,34 @@ namespace ImageGlass.Common.ServiceProviders.Update;
 internal static class UpdateConstants
 {
     /// <summary>
-    /// Update metadata endpoint (HTTPS only).
+    /// Update metadata endpoint (HTTPS only, legacy fallback).
     /// </summary>
     public const string MetadataUrl = "https://download.withqq.com/chu-image";
 
     /// <summary>
+    /// Gitee Latest Release API（国内优先）.
+    /// </summary>
+    public const string GiteeLatestReleaseUrl = "https://gitee.com/api/v5/repos/puppy-ai-project/chu-image/releases/latest";
+
+    /// <summary>
+    /// GitHub Latest Release API（自动兜底）.
+    /// </summary>
+    public const string GitHubLatestReleaseUrl = "https://api.github.com/repos/puppy-ai-project/chu-image/releases/latest";
+
+    /// <summary>
+    /// GitHub Release 附件下载基础路径（作为 Gitee 下载被拦截或失败时的备用直链）.
+    /// </summary>
+    public const string GitHubReleaseDownloadBaseUrl = "https://github.com/puppy-ai-project/chu-image/releases/download";
+
+    /// <summary>
+    /// Gitee Release 页面地址.
+    /// </summary>
+    public const string GiteeReleasesPageUrl = "https://gitee.com/puppy-ai-project/chu-image/releases";
+
+    /// <summary>
     /// Fallback URL when update check fails.
     /// </summary>
-    public const string FallbackReleasesUrl = "https://image.withqq.com";
+    public const string FallbackReleasesUrl = "https://gitee.com/puppy-ai-project/chu-image/releases";
 
     /// <summary>
     /// Microsoft Store product page. The Store owns updating for that package, so its build sends

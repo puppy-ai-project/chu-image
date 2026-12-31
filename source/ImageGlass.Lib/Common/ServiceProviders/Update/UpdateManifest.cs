@@ -29,7 +29,29 @@ namespace ImageGlass.Common.ServiceProviders.Update;
 [JsonSerializable(typeof(UpdateReleaseInfo))]
 [JsonSerializable(typeof(ChuImageVersionManifest))]
 [JsonSerializable(typeof(PlatformUpdateManifest))]
+[JsonSerializable(typeof(GitReleaseResponse))]
 public partial class UpdateManifestJsonContext : JsonSerializerContext;
+
+/// <summary>
+/// Gitee / GitHub Release API 通用响应模型（两者字段名一致，AOT 源生成安全）.
+/// </summary>
+public sealed class GitReleaseResponse
+{
+    [JsonPropertyName("tag_name")] public string TagName { get; set; } = string.Empty;
+    [JsonPropertyName("name")] public string Name { get; set; } = string.Empty;
+    [JsonPropertyName("body")] public string Body { get; set; } = string.Empty;
+    [JsonPropertyName("created_at")] public string CreatedAt { get; set; } = string.Empty;
+    [JsonPropertyName("published_at")] public string PublishedAt { get; set; } = string.Empty;
+    [JsonPropertyName("html_url")] public string HtmlUrl { get; set; } = string.Empty;
+    [JsonPropertyName("assets")] public List<GitReleaseAsset>? Assets { get; set; }
+}
+
+public sealed class GitReleaseAsset
+{
+    [JsonPropertyName("name")] public string Name { get; set; } = string.Empty;
+    [JsonPropertyName("browser_download_url")] public string BrowserDownloadUrl { get; set; } = string.Empty;
+    [JsonPropertyName("size")] public long Size { get; set; }
+}
 
 /// <summary>
 /// Shared ChuImage release manifest used by the website and desktop updater.
@@ -100,6 +122,12 @@ public sealed class UpdateReleaseInfo
     /// </summary>
     [JsonPropertyName("updateUrl")]
     public string UpdateUrl { get; set; } = string.Empty;
+
+    /// <summary>
+    /// 备用安装包下载地址（如主链 Gitee 下载失败或被拦截时自动回退至 GitHub 直链）.
+    /// </summary>
+    [JsonPropertyName("fallbackUpdateUrl")]
+    public string FallbackUpdateUrl { get; set; } = string.Empty;
 
     [JsonPropertyName("publishedDate")]
     public string PublishedDate { get; set; } = string.Empty;
