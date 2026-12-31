@@ -187,14 +187,6 @@ jobs:
         run: |
           set -euo pipefail
 
-          # 若远端尚无该 tag，则在当前提交上创建并推送
-          if ! git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git tag -a "$TAG" -m "Release ChuImage $TAG"
-            git push origin "refs/tags/$TAG"
-          fi
-
           # 生成明确的变更日志（优先使用手动输入的 release_notes；否则基于上一个 tag 自动汇总提交记录）
           NOTES_FILE="release-notes.md"
           if [[ -n "$RELEASE_NOTES" ]]; then
@@ -236,7 +228,8 @@ jobs:
             gh release upload "$TAG" release-assets/* --clobber
             gh release edit "$TAG" --notes-file "$NOTES_FILE"
           else
-            args=(release create "$TAG" release-assets/* --title "ChuImage $TAG" --notes-file "$NOTES_FILE")
+            # 直接通过 GitHub Releases API 创建 tag 与 Release，避免 GITHUB_TOKEN 执行 git push tag 触发 workflows 权限限制
+            args=(release create "$TAG" release-assets/* --target "$GITHUB_SHA" --title "ChuImage $TAG" --notes-file "$NOTES_FILE")
             if [[ "$PRERELEASE" == "true" ]]; then
               args+=(--prerelease)
             fi
