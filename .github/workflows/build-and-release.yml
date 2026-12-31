@@ -1,8 +1,14 @@
 name: Build and Release (GitHub)
+run-name: ${{ inputs.version != '' && format('Build and Release ({0})', inputs.version) || format('Build and Release ({0})', github.ref_name) }}
 
 on:
   workflow_dispatch:
     inputs:
+      version:
+        description: 版本号（用于显示在运行标题中，如 v1.0.15；留空则自动读取 Directory.Build.props）
+        required: false
+        default: ''
+        type: string
       prerelease:
         description: 标记为预发布版本 (Prerelease)
         required: false
@@ -34,6 +40,8 @@ jobs:
 
       - name: Read version & validate
         id: meta
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
         shell: bash
         run: |
           set -euo pipefail
@@ -41,6 +49,14 @@ jobs:
           if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "Error: 无效的版本号 '$version'（读取自 source/Directory.Build.props）。" >&2
             exit 1
+          fi
+          if [[ -n "$INPUT_VERSION" ]]; then
+            normalized="${INPUT_VERSION#v}"
+            normalized="${normalized#V}"
+            if [[ "$normalized" != "$version" ]]; then
+              echo "Error: 输入的版本号 '$INPUT_VERSION' 与 source/Directory.Build.props 中的 '$version' 不一致。" >&2
+              exit 1
+            fi
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "tag=v$version" >> "$GITHUB_OUTPUT"
