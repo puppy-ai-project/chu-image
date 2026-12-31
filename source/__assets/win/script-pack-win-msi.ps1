@@ -179,7 +179,7 @@ function Find-WixTool {
 
     if ($BootstrapWix) {
         Write-Host "    installing the wix dotnet tool $WixVersion"
-        & dotnet tool install --global wix --version $WixVersion
+        & dotnet tool install --global wix --version $WixVersion | Out-Host
         if ($LASTEXITCODE -ne 0) { throw "dotnet tool install wix failed (exit $LASTEXITCODE)." }
         if (Test-Path $globalTool) { return $globalTool }
     }
@@ -218,7 +218,7 @@ function Assert-WixUiExtension([string]$Wix) {
 
     if ($found.Count -eq 0 -and $BootstrapWix) {
         Write-Host "    adding the wix UI extension $WixUiExt/$WixVersion"
-        & $Wix extension add -g "$WixUiExt/$WixVersion"
+        & $Wix extension add -g "$WixUiExt/$WixVersion" | Out-Host
         if ($LASTEXITCODE -ne 0) { throw "wix extension add failed (exit $LASTEXITCODE)." }
         $found = @(& $Wix extension list -g | Where-Object { "$_" -match $pattern })
     }
