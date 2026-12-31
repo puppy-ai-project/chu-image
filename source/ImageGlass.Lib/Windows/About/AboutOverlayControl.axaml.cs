@@ -500,6 +500,21 @@ public partial class AboutOverlayControl : UserControl
         PART_UpProgressBar.Value = 0;
         PART_TxtUpDownloadSize.Text = "正在建立安全连接...";
         PART_TxtUpDownloadSpeed.Text = string.Empty;
+
+        var downloadUrl = _currentRelease?.UpdateUrl;
+        var hasUrl = !string.IsNullOrWhiteSpace(downloadUrl);
+        PART_UpDownloadUrlBox.IsVisible = hasUrl;
+        if (hasUrl)
+        {
+            PART_TxtManualDownloadTip.Text = T(
+                "如下载较慢，可复制下方地址到浏览器或下载工具手动下载：",
+                "If download is slow, copy the URL below to download manually:");
+            PART_TxtDownloadUrl.Text = downloadUrl;
+            ToolTip.SetTip(PART_TxtDownloadUrl, downloadUrl);
+            PART_BtnCopyInlineUrl.Content = T("复制地址", "Copy URL");
+            PART_BtnOpenInlineUrl.Content = T("浏览器下载", "Open");
+        }
+
         PART_UpDownloadCard.IsVisible = true;
 
         // 右上角操作
@@ -541,7 +556,8 @@ public partial class AboutOverlayControl : UserControl
 
     private void SetUpdateFailedState(string errorMessage)
     {
-        PART_BtnCopyDownloadUrl.IsVisible = false;
+        PART_BtnCopyDownloadUrl.Content = T("复制下载地址", "Copy download link");
+        PART_BtnCopyDownloadUrl.IsVisible = !string.IsNullOrWhiteSpace(_currentRelease?.UpdateUrl);
         _updateFlowState = UpdateFlowState.Failed;
         PART_UpdateBadgeBorder.Background = Brush.Parse("#1AEF4444");
         PART_UpdateBadgeBorder.BorderBrush = Brush.Parse("#33EF4444");
@@ -770,9 +786,20 @@ public partial class AboutOverlayControl : UserControl
 
         await clipboard.SetTextAsync(url);
         PART_BtnCopyDownloadUrl.Content = T("已复制 ✓", "Copied ✓");
+        PART_BtnCopyInlineUrl.Content = T("已复制 ✓", "Copied ✓");
         _copyDownloadFeedbackTimer?.Dispose();
         _copyDownloadFeedbackTimer = DispatcherTimer.RunOnce(() =>
-            PART_BtnCopyDownloadUrl.Content = T("复制下载地址", "Copy download link"), TimeSpan.FromSeconds(1.8));
+        {
+            PART_BtnCopyDownloadUrl.Content = T("复制下载地址", "Copy download link");
+            PART_BtnCopyInlineUrl.Content = T("复制地址", "Copy URL");
+        }, TimeSpan.FromSeconds(1.8));
+    }
+
+    private async void OpenDownloadUrl_Click(object? sender, RoutedEventArgs e)
+    {
+        var url = _currentRelease?.UpdateUrl;
+        if (string.IsNullOrWhiteSpace(url)) return;
+        await BHelper.OpenUrlAsync(TopLevel.GetTopLevel(this) as PhWindow, url, "from_about_manual_download");
     }
 
     private async void CopyVersion_Click(object? sender, RoutedEventArgs e)

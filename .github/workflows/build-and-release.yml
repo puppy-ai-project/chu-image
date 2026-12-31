@@ -1,25 +1,10 @@
-name: Build and Release (GitHub + Gitee)
+name: Build and Release (GitHub)
 
 on:
   workflow_dispatch:
     inputs:
-      publish_github:
-        description: 同时发布到 GitHub Release
-        required: false
-        default: true
-        type: boolean
-      publish_gitee:
-        description: 同时同步并发布到 Gitee Release
-        required: false
-        default: true
-        type: boolean
       prerelease:
         description: 标记为预发布版本 (Prerelease)
-        required: false
-        default: false
-        type: boolean
-      reuse_github_release:
-        description: 跳过重新编译，直接复用当前版本已有的 GitHub Release 安装包（用于快速补推 Gitee）
         required: false
         default: false
         type: boolean
@@ -47,39 +32,16 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Read version & validate configuration
+      - name: Read version & validate
         id: meta
-        env:
-          PUBLISH_GITHUB: ${{ inputs.publish_github }}
-          PUBLISH_GITEE: ${{ inputs.publish_gitee }}
-          GITEE_REPO: ${{ vars.GITEE_REPO || secrets.GITEE_REPO }}
-          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
-
-          if [[ "$PUBLISH_GITHUB" != "true" && "$PUBLISH_GITEE" != "true" ]]; then
-            echo "Error: publish_github 和 publish_gitee 不能同时为 false。" >&2
-            exit 1
-          fi
-
           version=$(sed -n 's:.*<IgVersion>\([^<]*\)</IgVersion>.*:\1:p' source/Directory.Build.props | head -n 1)
           if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "Error: 无效的版本号 '$version'（读取自 source/Directory.Build.props）。" >&2
             exit 1
           fi
-
-          if [[ "$PUBLISH_GITEE" == "true" ]]; then
-            if [[ -z "$GITEE_TOKEN" ]]; then
-              echo "Error: 缺少 GitHub Secret 'GITEE_TOKEN'（Gitee 私人令牌，需勾选 projects / hook / pull_requests 或完整仓库权限）。" >&2
-              exit 1
-            fi
-            if [[ ! "$GITEE_REPO" =~ ^[^/]+/[^/]+$ ]]; then
-              echo "Error: 缺少或格式错误的 'GITEE_REPO'（请在 GitHub Variables 或 Secrets 中配置为 owner/repo，例如 yourname/chu-image）。" >&2
-              exit 1
-            fi
-          fi
-
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "tag=v$version" >> "$GITHUB_OUTPUT"
           echo "准备构建并发布 ChuImage v$version"
@@ -87,7 +49,6 @@ jobs:
   build-mac:
     name: Build macOS (arm64 + x64)
     needs: prepare
-    if: ${{ !inputs.reuse_github_release }}
     runs-on: macos-15
     steps:
       - name: Checkout repository
@@ -131,7 +92,6 @@ jobs:
   build-win:
     name: Build Windows (x64 MSI)
     needs: prepare
-    if: ${{ !inputs.reuse_github_release }}
     runs-on: windows-latest
     steps:
       - name: Checkout repository
@@ -171,59 +131,38 @@ jobs:
           retention-days: 7
 
   release:
-    name: Publish Releases
+    name: Publish GitHub Release
     needs: [prepare, build-mac, build-win]
-    if: ${{ always() && needs.prepare.result == 'success' && (inputs.reuse_github_release || (needs.build-mac.result == 'success' && needs.build-win.result == 'success')) }}
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository (full history for Gitee sync)
+      - name: Checkout repository
         uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
 
       - name: Download macOS artifacts
-        if: ${{ !inputs.reuse_github_release }}
         uses: actions/download-artifact@v4
         with:
           name: mac-packages
           path: release-assets
 
       - name: Download Windows artifact
-        if: ${{ !inputs.reuse_github_release }}
         uses: actions/download-artifact@v4
         with:
           name: win-packages
           path: release-assets
-
-      - name: Download existing GitHub Release assets
-        if: ${{ inputs.reuse_github_release }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.prepare.outputs.tag }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p release-assets
-          gh release download "$TAG" --dir release-assets
-          ls -lh release-assets
 
       - name: Generate SHA-256 checksums
         shell: bash
         run: |
           set -euo pipefail
           cd release-assets
-          if [[ ! -s SHA256SUMS.txt ]]; then
-            sha256sum ChuImage-* ChuImage_* > SHA256SUMS.txt
-          fi
+          sha256sum ChuImage-* ChuImage_* > SHA256SUMS.txt
           ls -lh
           cat SHA256SUMS.txt
 
       - name: Create & publish GitHub Release
-        if: ${{ inputs.publish_github }}
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.prepare.outputs.tag }}
-          VERSION: ${{ needs.prepare.outputs.version }}
           PRERELEASE: ${{ inputs.prerelease }}
           RELEASE_NOTES: ${{ inputs.release_notes }}
         shell: bash
@@ -254,234 +193,15 @@ jobs:
             gh "${args[@]}"
           fi
 
-      - name: Sync repository & publish Gitee Release
-        if: ${{ inputs.publish_gitee }}
-        env:
-          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
-          GITEE_REPO: ${{ vars.GITEE_REPO || secrets.GITEE_REPO }}
-          TAG: ${{ needs.prepare.outputs.tag }}
-          VERSION: ${{ needs.prepare.outputs.version }}
-          REF_TYPE: ${{ github.ref_type }}
-          REF_NAME: ${{ github.ref_name }}
-          COMMIT_SHA: ${{ github.sha }}
-          PRERELEASE: ${{ inputs.prerelease }}
-          RELEASE_NOTES: ${{ inputs.release_notes }}
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          # 1. 确保本地存在 release tag
-          if ! git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git tag -a "$TAG" -m "Release ChuImage $TAG"
-          fi
-
-          # 2. 通过 GIT_ASKPASS 推送代码与 tag 到 Gitee，避免令牌泄露到日志或 git config
-          askpass=$(mktemp)
-          trap 'rm -f "$askpass"' EXIT
-          cat << 'EOF' > "$askpass"
-          #!/usr/bin/env bash
-          case "$1" in
-            *Username*) echo "oauth2" ;;
-            *Password*) echo "$GITEE_TOKEN" ;;
-          esac
-          EOF
-          chmod +x "$askpass"
-
-          export GIT_ASKPASS="$askpass"
-          export GIT_TERMINAL_PROMPT=0
-
-          gitee_remote="https://gitee.com/${GITEE_REPO}.git"
-          echo "==> 同步到 Gitee: $GITEE_REPO ($TAG)"
-          if [[ "$REF_TYPE" == "branch" ]]; then
-            git push "$gitee_remote" "HEAD:refs/heads/${REF_NAME}" || git push "$gitee_remote" "HEAD:refs/heads/${REF_NAME}" --force
-            target_commitish="$REF_NAME"
-          else
-            target_commitish="$COMMIT_SHA"
-          fi
-          git push "$gitee_remote" "refs/tags/${TAG}" --force
-
-          # 3. 构造 Gitee Release 说明（包含 SHA-256 校验值）
-          notes_body="$RELEASE_NOTES"
-          if [[ -z "$notes_body" ]]; then
-            notes_body=$(cat <<EOF
-          ChuImage ${TAG} 正式发布
-
-          ### 安装包清单
-          - **macOS (Apple Silicon / M 系列)**：\`ChuImage-${VERSION}-mac-arm64.zip\`（本地临时签名，未公证）
-          - **macOS (Intel)**：\`ChuImage-${VERSION}-mac-x64.zip\`（本地临时签名，未公证）
-          - **Windows (x64)**：\`ChuImage_${VERSION}_win-x64.msi\`
-
-          ### SHA-256 校验
-          \`\`\`
-          $(cat release-assets/SHA256SUMS.txt)
-          \`\`\`
-          EOF
-          )
-          fi
-
-          # 4. 查询或创建 Gitee Release（注意 Gitee 在 tag 无 Release 时也可能返回 HTTP 200 + 空/无 id，必须校验 id 为纯数字）
-          api_base="https://gitee.com/api/v5/repos/${GITEE_REPO}"
-          existing_json=$(curl -sS -w "\n%{http_code}" "${api_base}/releases/tags/${TAG}?access_token=${GITEE_TOKEN}")
-          http_code=$(echo "$existing_json" | tail -n1)
-          resp_body=$(echo "$existing_json" | sed '$d')
-
-          release_id=""
-          if [[ "$http_code" == "200" ]]; then
-            release_id=$(echo "$resp_body" | jq -r 'if type == "object" then (.id // empty) else empty end' 2>/dev/null || true)
-          fi
-
-          if [[ "$release_id" =~ ^[0-9]+$ ]]; then
-            echo "Gitee Release ${TAG} 已存在 (id=${release_id})，更新附件..."
-          else
-            prerelease_bool=false
-            [[ "$PRERELEASE" == "true" ]] && prerelease_bool=true
-
-            payload=$(jq -n \
-              --arg token "$GITEE_TOKEN" \
-              --arg tag "$TAG" \
-              --arg name "ChuImage $TAG" \
-              --arg body "$notes_body" \
-              --arg target "$target_commitish" \
-              --argjson pre "$prerelease_bool" \
-              '{access_token: $token, tag_name: $tag, name: $name, body: $body, target_commitish: $target, prerelease: $pre}')
-
-            create_resp=$(curl -sS -w "\n%{http_code}" -X POST "${api_base}/releases" \
-              -H "Content-Type: application/json" \
-              -d "$payload")
-            create_code=$(echo "$create_resp" | tail -n1)
-            create_body=$(echo "$create_resp" | sed '$d')
-
-            if [[ "$create_code" != "201" && "$create_code" != "200" ]]; then
-              echo "Error: 创建 Gitee Release 失败 (HTTP $create_code): $create_body" >&2
-              exit 1
-            fi
-            release_id=$(echo "$create_body" | jq -r 'if type == "object" then (.id // empty) else empty end' 2>/dev/null || true)
-            if [[ ! "$release_id" =~ ^[0-9]+$ ]]; then
-              echo "Error: Gitee Release 创建响应未返回有效 id: $create_body" >&2
-              exit 1
-            fi
-            echo "已创建 Gitee Release ${TAG} (id=${release_id})"
-          fi
-
-          # 5. 获取已有附件列表，避免重跑时出现重复附件
-          attach_raw=$(curl -sS "${api_base}/releases/${release_id}/attach_files?access_token=${GITEE_TOKEN}" || echo "[]")
-          if echo "$attach_raw" | jq -e 'type == "array"' >/dev/null 2>&1; then
-            attach_list="$attach_raw"
-          else
-            attach_list="[]"
-          fi
-
-          for asset in release-assets/*; do
-            asset_name=$(basename "$asset")
-            old_ids=$(echo "$attach_list" | jq -r --arg name "$asset_name" '.[]? | select(.name == $name) | .id')
-            for old_id in $old_ids; do
-              echo "  删除 Gitee 旧附件: $asset_name (id=$old_id)"
-              curl -sS -X DELETE "${api_base}/releases/${release_id}/attach_files/${old_id}?access_token=${GITEE_TOKEN}" >/dev/null || true
-            done
-
-            asset_size=$(stat -c%s "$asset")
-            echo "  开始上传附件到 Gitee Release: $asset_name ($(awk "BEGIN{printf \"%.2f MB\", $asset_size/1048576}"))"
-
-            # 使用流式 multipart 上传并在 GitHub Actions 日志中每 5 秒输出实时百分比、速度与耗时
-            python3 - "$api_base/releases/${release_id}/attach_files" "$asset" "$asset_name" << 'PYEOF'
-          import http.client, os, ssl, sys, time, urllib.parse, uuid
-
-          url, file_path, file_name = sys.argv[1], sys.argv[2], sys.argv[3]
-          token = os.environ["GITEE_TOKEN"]
-          file_size = os.path.getsize(file_path)
-
-          parsed = urllib.parse.urlparse(url)
-          boundary = f"----ChuImageBoundary{uuid.uuid4().hex}"
-
-          prefix = (
-              f"--{boundary}\r\n"
-              f"Content-Disposition: form-data; name=\"access_token\"\r\n\r\n"
-              f"{token}\r\n"
-              f"--{boundary}\r\n"
-              f"Content-Disposition: form-data; name=\"file\"; filename=\"{file_name}\"\r\n"
-              f"Content-Type: application/octet-stream\r\n\r\n"
-          ).encode("utf-8")
-          suffix = f"\r\n--{boundary}--\r\n".encode("utf-8")
-          total_body = len(prefix) + file_size + len(suffix)
-
-          max_attempts = 2
-          for attempt in range(1, max_attempts + 1):
-              try:
-                  conn = http.client.HTTPSConnection(parsed.hostname, parsed.port or 443, timeout=120, context=ssl.create_default_context())
-                  conn.putrequest("POST", parsed.path + (f"?{parsed.query}" if parsed.query else ""))
-                  conn.putheader("Content-Type", f"multipart/form-data; boundary={boundary}")
-                  conn.putheader("Content-Length", str(total_body))
-                  conn.putheader("User-Agent", "ChuImage-Release-CI/1.0")
-                  conn.endheaders()
-
-                  conn.send(prefix)
-                  sent = 0
-                  start_ts = time.monotonic()
-                  last_log_ts = start_ts
-                  last_sent = 0
-                  chunk_size = 256 * 1024
-
-                  with open(file_path, "rb") as f:
-                      while True:
-                          chunk = f.read(chunk_size)
-                          if not chunk:
-                              break
-                          conn.send(chunk)
-                          sent += len(chunk)
-                          now = time.monotonic()
-                          if now - last_log_ts >= 5.0 or sent == file_size:
-                              elapsed = max(0.001, now - start_ts)
-                              delta_t = max(0.001, now - last_log_ts)
-                              speed_mb = (sent - last_sent) / delta_t / 1048576.0
-                              pct = (sent / file_size * 100.0) if file_size > 0 else 100.0
-                              print(
-                                  f"    [{file_name}] 进度: {pct:5.1f}% "
-                                  f"({sent/1048576.0:.2f} / {file_size/1048576.0:.2f} MB) | "
-                                  f"速度: {speed_mb:.2f} MB/s | 耗时: {int(elapsed)}s",
-                                  flush=True,
-                              )
-                              last_log_ts = now
-                              last_sent = sent
-
-                  conn.send(suffix)
-                  resp = conn.getresponse()
-                  body = resp.read().decode("utf-8", errors="replace")
-                  conn.close()
-
-                  if resp.status in (200, 201):
-                      print(f"    [{file_name}] 上传完成 (HTTP {resp.status}, 总耗时 {int(time.monotonic() - start_ts)}s)", flush=True)
-                      sys.exit(0)
-
-                  print(f"Error: 上传附件 {file_name} 到 Gitee 失败 (HTTP {resp.status}): {body}", file=sys.stderr, flush=True)
-                  if attempt == max_attempts:
-                      sys.exit(1)
-              except Exception as exc:
-                  print(f"Warn: 第 {attempt} 次上传 {file_name} 异常: {exc}", file=sys.stderr, flush=True)
-                  if attempt == max_attempts:
-                      sys.exit(1)
-                  time.sleep(3)
-          PYEOF
-          done
-
       - name: Write release summary
         env:
           TAG: ${{ needs.prepare.outputs.tag }}
-          PUBLISH_GITHUB: ${{ inputs.publish_github }}
-          PUBLISH_GITEE: ${{ inputs.publish_gitee }}
-          GITEE_REPO: ${{ vars.GITEE_REPO || secrets.GITEE_REPO }}
         shell: bash
         run: |
           {
             echo "## ChuImage ${TAG} 发布完成"
             echo ""
-            if [[ "$PUBLISH_GITHUB" == "true" ]]; then
-              echo "- **GitHub Release**: https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG}"
-            fi
-            if [[ "$PUBLISH_GITEE" == "true" ]]; then
-              echo "- **Gitee Release**: https://gitee.com/${GITEE_REPO}/releases/tag/${TAG}"
-            fi
+            echo "- **GitHub Release**: https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG}"
             echo ""
             echo "### 产物与 SHA-256"
             echo '```'

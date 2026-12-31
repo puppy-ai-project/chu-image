@@ -106,53 +106,14 @@ public partial class UpdateProvider : IUpdateProvider
     #region Private Methods
 
     /// <summary>
-    /// Core logic: fetch release metadata (Gitee first, GitHub fallback) -> parse -> compare version.
+    /// Core logic: fetch GitHub latest release metadata -> parse -> compare version.
     /// </summary>
     private static async Task<UpdateCheckResult> CheckForUpdateCoreAsync(bool isScheduled, CancellationToken ct)
     {
-        Exception? lastError = null;
-
-        // 1. 优先从 Gitee Release 获取最新版本（国内访问快）
-        UpdateReleaseInfo? release = null;
-        try
-        {
-            release = await FetchGitReleaseAsync(UpdateConstants.GiteeLatestReleaseUrl, isGitee: true, ct)
-                .ConfigureAwait(false);
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            lastError = ex;
-            Debug.WriteLine($"[UpdateProvider] Gitee check failed, falling back to GitHub: {ex.Message}");
-        }
-
-        // 2. Gitee 不可达或对应平台安装包尚未上传完毕时，自动回退到 GitHub Release
-        if (release is null)
-        {
-            try
-            {
-                release = await FetchGitReleaseAsync(UpdateConstants.GitHubLatestReleaseUrl, isGitee: false, ct)
-                    .ConfigureAwait(false);
-            }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested)
-            {
-                throw;
-            }
-            catch (Exception ex)
-            {
-                lastError = ex;
-                Debug.WriteLine($"[UpdateProvider] GitHub check failed: {ex.Message}");
-            }
-        }
-
+        var release = await FetchGitHubReleaseAsync(ct).ConfigureAwait(false);
         if (release is null || string.IsNullOrEmpty(release.Version))
         {
-            return UpdateCheckResult.Failed(
-                lastError?.Message ?? "无法从 Gitee 或 GitHub 获取有效更新信息。",
-                lastError);
+            return UpdateCheckResult.Failed("无法从 GitHub Release 获取当前平台的有效更新信息。");
         }
 
         // version comparison - already up-to-date, but keep the release so UI can show its info
@@ -166,11 +127,11 @@ public partial class UpdateProvider : IUpdateProvider
 
 
     /// <summary>
-    /// 从 Gitee 或 GitHub Latest Release API 拉取并解析当前平台对应的安装包信息。
+    /// 从 GitHub Latest Release API 拉取并解析当前平台对应的安装包信息。
     /// </summary>
-    private static async Task<UpdateReleaseInfo?> FetchGitReleaseAsync(string endpointUrl, bool isGitee, CancellationToken ct)
+    private static async Task<UpdateReleaseInfo?> FetchGitHubReleaseAsync(CancellationToken ct)
     {
-        var json = await FetchJsonAsync(endpointUrl, ct).ConfigureAwait(false);
+        var json = await FetchJsonAsync(UpdateConstants.GitHubLatestReleaseUrl, ct).ConfigureAwait(false);
         if (string.IsNullOrWhiteSpace(json)) return null;
 
         var ctx = new UpdateManifestJsonContext();
@@ -198,20 +159,15 @@ public partial class UpdateProvider : IUpdateProvider
             }
         }
 
-        // 如果主源尚未匹配到当前平台安装包，返回 null 以便回退到备用源
         if (string.IsNullOrEmpty(assetUrl)) return null;
 
         var publishedDate = !string.IsNullOrWhiteSpace(gitRelease.PublishedAt)
             ? gitRelease.PublishedAt
             : gitRelease.CreatedAt;
 
-        var fallbackUrl = isGitee
-            ? $"{UpdateConstants.GitHubReleaseDownloadBaseUrl}/v{version}/{expectedFileName}"
-            : string.Empty;
-
         var changelogUrl = !string.IsNullOrWhiteSpace(gitRelease.HtmlUrl)
             ? gitRelease.HtmlUrl
-            : $"{UpdateConstants.GiteeReleasesPageUrl}/tag/v{version}";
+            : $"{UpdateConstants.GitHubReleasesPageUrl}/tag/v{version}";
 
         return new UpdateReleaseInfo
         {
@@ -220,7 +176,6 @@ public partial class UpdateProvider : IUpdateProvider
             Description = gitRelease.Body ?? string.Empty,
             PublishedDate = publishedDate,
             UpdateUrl = assetUrl,
-            FallbackUpdateUrl = fallbackUrl,
             ChangelogUrl = changelogUrl,
         };
     }

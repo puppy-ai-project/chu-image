@@ -774,6 +774,56 @@
                                                     FontSize="11"
                                                     Foreground="{DynamicResource IgDarkBrush8B92A0}" />
                                             </Grid>
+
+                                            <!--  手动下载地址展示与一键复制提示区  -->
+                                            <Border
+                                                x:Name="PART_UpDownloadUrlBox"
+                                                Margin="0,4,0,0"
+                                                Padding="10,8"
+                                                Background="{DynamicResource IgDarkBrush15171C}"
+                                                BorderBrush="{DynamicResource IgDarkBrush14FFFFFF}"
+                                                BorderThickness="1"
+                                                CornerRadius="8"
+                                                IsVisible="False">
+                                                <StackPanel Spacing="6">
+                                                    <TextBlock
+                                                        x:Name="PART_TxtManualDownloadTip"
+                                                        FontSize="11"
+                                                        Foreground="{DynamicResource IgDarkBrush8B92A0}"
+                                                        Text="如下载较慢，可复制下方地址到浏览器或下载工具手动下载："
+                                                        TextWrapping="Wrap" />
+                                                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6" VerticalAlignment="Center">
+                                                        <SelectableTextBlock
+                                                            x:Name="PART_TxtDownloadUrl"
+                                                            Grid.Column="0"
+                                                            VerticalAlignment="Center"
+                                                            FontFamily="Consolas, SF Mono, Menlo, monospace"
+                                                            FontSize="11"
+                                                            Foreground="{DynamicResource IgDarkBrush93C5FD}"
+                                                            TextWrapping="Wrap" />
+                                                        <Button
+                                                            x:Name="PART_BtnCopyInlineUrl"
+                                                            Grid.Column="1"
+                                                            Classes="link about-secondary-btn"
+                                                            Height="24"
+                                                            Padding="8,0"
+                                                            FontSize="11"
+                                                            Content="复制地址"
+                                                            VerticalAlignment="Center"
+                                                            Click="CopyDownloadUrl_Click" />
+                                                        <Button
+                                                            x:Name="PART_BtnOpenInlineUrl"
+                                                            Grid.Column="2"
+                                                            Classes="link about-secondary-btn"
+                                                            Height="24"
+                                                            Padding="8,0"
+                                                            FontSize="11"
+                                                            Content="浏览器下载"
+                                                            VerticalAlignment="Center"
+                                                            Click="OpenDownloadUrl_Click" />
+                                                    </Grid>
+                                                </StackPanel>
+                                            </Border>
                                         </StackPanel>
 
                                         <!--  4. 就绪提示 (下载完成，提供在访达/文件夹中查看入口)  -->
