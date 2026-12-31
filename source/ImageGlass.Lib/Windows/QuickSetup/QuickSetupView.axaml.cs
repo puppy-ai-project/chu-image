@@ -46,7 +46,7 @@ public partial class QuickSetupView : PhControl
     private readonly List<Border> _dots = [];
 
     private bool _isPopulatingLangs;
-    private string _selectedLangValue = "Chinese Simplified.iglang.json";
+    private string _selectedLangValue = Lang.DefaultSystemLanguage;
     private readonly Action _loadLangAction;
 
     // local language used to preview the wizard only; the app is untouched until Save
@@ -287,7 +287,7 @@ public partial class QuickSetupView : PhControl
         var current = Core.Config.Language;
         PART_LanguageList.SelectedItem = langs
             .FirstOrDefault(l => ToConfigValue(l).Equals(current, StringComparison.OrdinalIgnoreCase))
-            ?? langs.FirstOrDefault(l => l.FileName.Equals("Chinese Simplified.iglang.json", StringComparison.OrdinalIgnoreCase));
+            ?? langs.FirstOrDefault(l => ToConfigValue(l).Equals(Lang.DefaultSystemLanguage, StringComparison.OrdinalIgnoreCase));
 
         _selectedLangValue = current;
         _isPopulatingLangs = false;

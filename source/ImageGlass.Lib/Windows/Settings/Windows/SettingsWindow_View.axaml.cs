@@ -322,9 +322,9 @@ public partial class SettingsWindowView : PhControl
     private void InitSettingsPage(SettingsViewModel vm)
     {
         _vm = vm;
-        // Keep only file associations visible and searchable for now.
+        // Keep file associations and display language visible; other settings remain hidden for now.
         _navItems = SettingsNavItem.CreateDefaultList()
-            .Where(item => item.NavId == SettingsNavId.FileAssociations).ToList();
+            .Where(item => item.NavId is SettingsNavId.FileAssociations or SettingsNavId.Language).ToList();
 
         // Build every page up front so the search index and navigate-by-config see all
         // settings (not just visited pages). Pages are lightweight.

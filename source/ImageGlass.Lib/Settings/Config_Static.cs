@@ -1024,8 +1024,8 @@ public partial class Config
         var langPath = Lang.ResolveFilePath(Language);
         var isInvalid = !Lang.IsPackFileCompatible(langPath);
 
-        // An incompatible pack falls back to the built-in Simplified Chinese pack.
-        if (isInvalid) langPath = Lang.ResolveFilePath("Chinese Simplified.iglang.json");
+        // An incompatible pack falls back to the system-selected language.
+        if (isInvalid) langPath = Lang.ResolveFilePath(Lang.DefaultSystemLanguage);
 
         var lang = new Lang(langPath);
 

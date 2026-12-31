@@ -832,7 +832,7 @@ public partial class Config : PhReactive
     /// </summary>
     public string Language
     {
-        get => Get(ConfigId.Language, "Chinese Simplified.iglang.json");
+        get => Get(ConfigId.Language, Lang.DefaultSystemLanguage);
         set => Set(ConfigId.Language, value);
     }
 

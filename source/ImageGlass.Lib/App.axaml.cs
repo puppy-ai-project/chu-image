@@ -484,6 +484,9 @@ public partial class App : Application
     /// <returns><c>true</c> if the application should exit immediately.</returns>
     public static bool InitializeAppInstance(string[] args, Action installServicesFn)
     {
+        // Capture the OS UI culture before switching to invariant culture for app formatting.
+        Lang.DetectDefaultSystemLanguage(CultureInfo.CurrentUICulture);
+
         // 1. use independent culture for formatting or parsing a string
         CultureInfo.DefaultThreadCurrentCulture =
             CultureInfo.DefaultThreadCurrentUICulture =

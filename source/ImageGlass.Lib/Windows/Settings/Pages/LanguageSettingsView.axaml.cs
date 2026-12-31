@@ -110,10 +110,10 @@ public partial class LanguageSettingsView : SettingsPageView
 
         PART_LanguageList.ItemsSource = _langs;
 
-        var current = VM.GetValue(ConfigId.Language, "Chinese Simplified.iglang.json");
+        var current = VM.GetValue(ConfigId.Language, Lang.DefaultSystemLanguage);
         PART_LanguageList.SelectedItem = _langs
             .FirstOrDefault(l => ToConfigValue(l).Equals(current, StringComparison.OrdinalIgnoreCase))
-            ?? _langs.FirstOrDefault(l => l.FileName.Equals("Chinese Simplified.iglang.json", StringComparison.OrdinalIgnoreCase));
+            ?? _langs.FirstOrDefault(l => ToConfigValue(l).Equals(Lang.DefaultSystemLanguage, StringComparison.OrdinalIgnoreCase));
 
         _isPopulating = false;
         ShowSelectedContributors();

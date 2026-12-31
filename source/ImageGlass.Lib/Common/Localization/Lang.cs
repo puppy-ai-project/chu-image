@@ -45,6 +45,35 @@ public class Lang
     /// </summary>
     public static float SPEC_VERSION => 10;
 
+    /// <summary>
+    /// Gets the language selected for a fresh configuration based on the OS UI culture.
+    /// English is the fallback when the culture is unavailable or not Chinese.
+    /// </summary>
+    public static string DefaultSystemLanguage { get; private set; } = "English";
+
+    /// <summary>
+    /// Detects the default app language from the OS UI culture. Call before the app replaces
+    /// thread cultures for invariant formatting.
+    /// </summary>
+    public static void DetectDefaultSystemLanguage(CultureInfo? culture)
+    {
+        var name = culture?.Name ?? string.Empty;
+        if (name.StartsWith("zh", StringComparison.OrdinalIgnoreCase))
+        {
+            var isTraditional = name.Contains("Hant", StringComparison.OrdinalIgnoreCase)
+                || name.StartsWith("zh-TW", StringComparison.OrdinalIgnoreCase)
+                || name.StartsWith("zh-HK", StringComparison.OrdinalIgnoreCase)
+                || name.StartsWith("zh-MO", StringComparison.OrdinalIgnoreCase);
+
+            DefaultSystemLanguage = isTraditional
+                ? "Chinese Traditional.iglang.json"
+                : "Chinese Simplified.iglang.json";
+            return;
+        }
+
+        DefaultSystemLanguage = "English";
+    }
+
 
     #region JSON Serializable Properties
 
@@ -327,6 +356,10 @@ public class Lang
                 found[lang.FileName] = lang;
             }
         }
+
+        // English is the built-in fallback dictionary in DefaultLangMap rather than a JSON pack.
+        // Include it in the selector so users can explicitly choose English.
+        found["English"] = new Lang();
 
         return found.Values
             .OrderBy(l => l.Metadata.LocalName, StringComparer.CurrentCultureIgnoreCase)
