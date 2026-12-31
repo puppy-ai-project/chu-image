@@ -1,0 +1,381 @@
+name: Build and Release (GitHub + Gitee)
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish_github:
+        description: 同时发布到 GitHub Release
+        required: false
+        default: true
+        type: boolean
+      publish_gitee:
+        description: 同时同步并发布到 Gitee Release
+        required: false
+        default: true
+        type: boolean
+      prerelease:
+        description: 标记为预发布版本 (Prerelease)
+        required: false
+        default: false
+        type: boolean
+      release_notes:
+        description: 自定义发布说明（留空则自动生成）
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-and-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Prepare & Validate
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      tag: ${{ steps.meta.outputs.tag }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Read version & validate configuration
+        id: meta
+        env:
+          PUBLISH_GITHUB: ${{ inputs.publish_github }}
+          PUBLISH_GITEE: ${{ inputs.publish_gitee }}
+          GITEE_REPO: ${{ vars.GITEE_REPO || secrets.GITEE_REPO }}
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [[ "$PUBLISH_GITHUB" != "true" && "$PUBLISH_GITEE" != "true" ]]; then
+            echo "Error: publish_github 和 publish_gitee 不能同时为 false。" >&2
+            exit 1
+          fi
+
+          version=$(sed -n 's:.*<IgVersion>\([^<]*\)</IgVersion>.*:\1:p' source/Directory.Build.props | head -n 1)
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Error: 无效的版本号 '$version'（读取自 source/Directory.Build.props）。" >&2
+            exit 1
+          fi
+
+          if [[ "$PUBLISH_GITEE" == "true" ]]; then
+            if [[ -z "$GITEE_TOKEN" ]]; then
+              echo "Error: 缺少 GitHub Secret 'GITEE_TOKEN'（Gitee 私人令牌，需勾选 projects / hook / pull_requests 或完整仓库权限）。" >&2
+              exit 1
+            fi
+            if [[ ! "$GITEE_REPO" =~ ^[^/]+/[^/]+$ ]]; then
+              echo "Error: 缺少或格式错误的 'GITEE_REPO'（请在 GitHub Variables 或 Secrets 中配置为 owner/repo，例如 yourname/chu-image）。" >&2
+              exit 1
+            fi
+          fi
+
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+          echo "准备构建并发布 ChuImage v$version"
+
+  build-mac:
+    name: Build macOS (arm64 + x64)
+    needs: prepare
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 11 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.x'
+          dotnet-quality: 'preview'
+
+      - name: Build macOS ZIP packages (Apple Silicon & Intel)
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet --info
+          bash source/__assets/mac/script-pack-mac-zip.sh
+
+      - name: Verify macOS artifacts
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for arch in arm64 x64; do
+            file="source/__artifacts/bundle/ChuImage-${VERSION}-mac-${arch}.zip"
+            test -s "$file" || { echo "Error: 缺少产物 $file" >&2; exit 1; }
+            ls -lh "$file"
+          done
+
+      - name: Upload macOS artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: mac-packages
+          path: |
+            source/__artifacts/bundle/ChuImage-${{ needs.prepare.outputs.version }}-mac-arm64.zip
+            source/__artifacts/bundle/ChuImage-${{ needs.prepare.outputs.version }}-mac-x64.zip
+          if-no-files-found: error
+          retention-days: 7
+
+  build-win:
+    name: Build Windows (x64 MSI)
+    needs: prepare
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 11 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.x'
+          dotnet-quality: 'preview'
+
+      - name: Build Windows MSI installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dotnet --info
+          pwsh -NoProfile -ExecutionPolicy Bypass -File source/__assets/win/script-pack-win-msi.ps1 -BootstrapWix
+
+      - name: Verify Windows artifact
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $msi = "source/__artifacts/bundle/ChuImage_${env:VERSION}_win-x64.msi"
+          if (-not (Test-Path $msi) -or (Get-Item $msi).Length -le 0) {
+            throw "Error: 缺少产物 $msi"
+          }
+          Get-Item $msi | Format-List Name, Length, FullName
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: win-packages
+          path: source/__artifacts/bundle/ChuImage_${{ needs.prepare.outputs.version }}_win-x64.msi
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    name: Publish Releases
+    needs: [prepare, build-mac, build-win]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository (full history for Gitee sync)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download macOS artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: mac-packages
+          path: release-assets
+
+      - name: Download Windows artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: win-packages
+          path: release-assets
+
+      - name: Generate SHA-256 checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd release-assets
+          sha256sum ChuImage-* ChuImage_* > SHA256SUMS.txt
+          ls -lh
+          cat SHA256SUMS.txt
+
+      - name: Create & publish GitHub Release
+        if: ${{ inputs.publish_github }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          PRERELEASE: ${{ inputs.prerelease }}
+          RELEASE_NOTES: ${{ inputs.release_notes }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          # 若远端尚无该 tag，则在当前提交上创建并推送
+          if ! git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag -a "$TAG" -m "Release ChuImage $TAG"
+            git push origin "refs/tags/$TAG"
+          fi
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "GitHub Release $TAG 已存在，覆盖上传最新构建产物..."
+            gh release upload "$TAG" release-assets/* --clobber
+          else
+            args=(release create "$TAG" release-assets/* --title "ChuImage $TAG")
+            if [[ "$PRERELEASE" == "true" ]]; then
+              args+=(--prerelease)
+            fi
+            if [[ -n "$RELEASE_NOTES" ]]; then
+              args+=(--notes "$RELEASE_NOTES")
+            else
+              args+=(--generate-notes)
+            fi
+            gh "${args[@]}"
+          fi
+
+      - name: Sync repository & publish Gitee Release
+        if: ${{ inputs.publish_gitee }}
+        env:
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+          GITEE_REPO: ${{ vars.GITEE_REPO || secrets.GITEE_REPO }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          COMMIT_SHA: ${{ github.sha }}
+          PRERELEASE: ${{ inputs.prerelease }}
+          RELEASE_NOTES: ${{ inputs.release_notes }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          # 1. 确保本地存在 release tag
+          if ! git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag -a "$TAG" -m "Release ChuImage $TAG"
+          fi
+
+          # 2. 通过 GIT_ASKPASS 推送代码与 tag 到 Gitee，避免令牌泄露到日志或 git config
+          askpass=$(mktemp)
+          trap 'rm -f "$askpass"' EXIT
+          cat << 'EOF' > "$askpass"
+          #!/usr/bin/env bash
+          case "$1" in
+            *Username*) echo "oauth2" ;;
+            *Password*) echo "$GITEE_TOKEN" ;;
+          esac
+          EOF
+          chmod +x "$askpass"
+
+          export GIT_ASKPASS="$askpass"
+          export GIT_TERMINAL_PROMPT=0
+
+          gitee_remote="https://gitee.com/${GITEE_REPO}.git"
+          echo "==> 同步到 Gitee: $GITEE_REPO ($TAG)"
+          if [[ "$REF_TYPE" == "branch" ]]; then
+            git push "$gitee_remote" "HEAD:refs/heads/${REF_NAME}" --force-with-lease || git push "$gitee_remote" "HEAD:refs/heads/${REF_NAME}"
+            target_commitish="$REF_NAME"
+          else
+            target_commitish="$COMMIT_SHA"
+          fi
+          git push "$gitee_remote" "refs/tags/${TAG}" --force
+
+          # 3. 构造 Gitee Release 说明（包含 SHA-256 校验值）
+          notes_body="$RELEASE_NOTES"
+          if [[ -z "$notes_body" ]]; then
+            notes_body=$(cat <<EOF
+          ChuImage ${TAG} 正式发布
+
+          ### 安装包清单
+          - **macOS (Apple Silicon / M 系列)**：\`ChuImage-${VERSION}-mac-arm64.zip\`（本地临时签名，未公证）
+          - **macOS (Intel)**：\`ChuImage-${VERSION}-mac-x64.zip\`（本地临时签名，未公证）
+          - **Windows (x64)**：\`ChuImage_${VERSION}_win-x64.msi\`
+
+          ### SHA-256 校验
+          \`\`\`
+          $(cat release-assets/SHA256SUMS.txt)
+          \`\`\`
+          EOF
+          )
+          fi
+
+          # 4. 查询或创建 Gitee Release
+          api_base="https://gitee.com/api/v5/repos/${GITEE_REPO}"
+          existing_json=$(curl -sS -w "\n%{http_code}" "${api_base}/releases/tags/${TAG}?access_token=${GITEE_TOKEN}")
+          http_code=$(echo "$existing_json" | tail -n1)
+          resp_body=$(echo "$existing_json" | sed '$d')
+
+          if [[ "$http_code" == "200" ]]; then
+            release_id=$(echo "$resp_body" | jq -r '.id')
+            echo "Gitee Release ${TAG} 已存在 (id=${release_id})，更新附件..."
+          else
+            prerelease_bool=false
+            [[ "$PRERELEASE" == "true" ]] && prerelease_bool=true
+
+            payload=$(jq -n \
+              --arg token "$GITEE_TOKEN" \
+              --arg tag "$TAG" \
+              --arg name "ChuImage $TAG" \
+              --arg body "$notes_body" \
+              --arg target "$target_commitish" \
+              --argjson pre "$prerelease_bool" \
+              '{access_token: $token, tag_name: $tag, name: $name, body: $body, target_commitish: $target, prerelease: $pre}')
+
+            create_resp=$(curl -sS -w "\n%{http_code}" -X POST "${api_base}/releases" \
+              -H "Content-Type: application/json" \
+              -d "$payload")
+            create_code=$(echo "$create_resp" | tail -n1)
+            create_body=$(echo "$create_resp" | sed '$d')
+
+            if [[ "$create_code" != "201" && "$create_code" != "200" ]]; then
+              echo "Error: 创建 Gitee Release 失败 (HTTP $create_code): $create_body" >&2
+              exit 1
+            fi
+            release_id=$(echo "$create_body" | jq -r '.id')
+            echo "已创建 Gitee Release ${TAG} (id=${release_id})"
+          fi
+
+          # 5. 获取已有附件列表，避免重跑时出现重复附件
+          attach_list=$(curl -sS "${api_base}/releases/${release_id}/attach_files?access_token=${GITEE_TOKEN}" || echo "[]")
+
+          for asset in release-assets/*; do
+            asset_name=$(basename "$asset")
+            old_ids=$(echo "$attach_list" | jq -r --arg name "$asset_name" '.[]? | select(.name == $name) | .id')
+            for old_id in $old_ids; do
+              echo "  删除 Gitee 旧附件: $asset_name (id=$old_id)"
+              curl -sS -X DELETE "${api_base}/releases/${release_id}/attach_files/${old_id}?access_token=${GITEE_TOKEN}" >/dev/null || true
+            done
+
+            echo "  上传附件到 Gitee Release: $asset_name"
+            upload_resp=$(curl -sS -w "\n%{http_code}" -X POST "${api_base}/releases/${release_id}/attach_files" \
+              -F "access_token=${GITEE_TOKEN}" \
+              -F "file=@${asset}")
+            upload_code=$(echo "$upload_resp" | tail -n1)
+            upload_body=$(echo "$upload_resp" | sed '$d')
+            if [[ "$upload_code" != "201" && "$upload_code" != "200" ]]; then
+              echo "Error: 上传附件 $asset_name 到 Gitee 失败 (HTTP $upload_code): $upload_body" >&2
+              exit 1
+            fi
+          done
+
+      - name: Write release summary
+        env:
+          TAG: ${{ needs.prepare.outputs.tag }}
+          PUBLISH_GITHUB: ${{ inputs.publish_github }}
+          PUBLISH_GITEE: ${{ inputs.publish_gitee }}
+          GITEE_REPO: ${{ vars.GITEE_REPO || secrets.GITEE_REPO }}
+        shell: bash
+        run: |
+          {
+            echo "## ChuImage ${TAG} 发布完成"
+            echo ""
+            if [[ "$PUBLISH_GITHUB" == "true" ]]; then
+              echo "- **GitHub Release**: https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG}"
+            fi
+            if [[ "$PUBLISH_GITEE" == "true" ]]; then
+              echo "- **Gitee Release**: https://gitee.com/${GITEE_REPO}/releases/tag/${TAG}"
+            fi
+            echo ""
+            echo "### 产物与 SHA-256"
+            echo '```'
+            cat release-assets/SHA256SUMS.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
