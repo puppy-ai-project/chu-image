@@ -271,7 +271,7 @@ jobs:
           gitee_remote="https://gitee.com/${GITEE_REPO}.git"
           echo "==> 同步到 Gitee: $GITEE_REPO ($TAG)"
           if [[ "$REF_TYPE" == "branch" ]]; then
-            git push "$gitee_remote" "HEAD:refs/heads/${REF_NAME}" --force-with-lease || git push "$gitee_remote" "HEAD:refs/heads/${REF_NAME}"
+            git push "$gitee_remote" "HEAD:refs/heads/${REF_NAME}" || git push "$gitee_remote" "HEAD:refs/heads/${REF_NAME}" --force
             target_commitish="$REF_NAME"
           else
             target_commitish="$COMMIT_SHA"
@@ -297,14 +297,18 @@ jobs:
           )
           fi
 
-          # 4. 查询或创建 Gitee Release
+          # 4. 查询或创建 Gitee Release（注意 Gitee 在 tag 无 Release 时也可能返回 HTTP 200 + 空/无 id，必须校验 id 为纯数字）
           api_base="https://gitee.com/api/v5/repos/${GITEE_REPO}"
           existing_json=$(curl -sS -w "\n%{http_code}" "${api_base}/releases/tags/${TAG}?access_token=${GITEE_TOKEN}")
           http_code=$(echo "$existing_json" | tail -n1)
           resp_body=$(echo "$existing_json" | sed '$d')
 
+          release_id=""
           if [[ "$http_code" == "200" ]]; then
-            release_id=$(echo "$resp_body" | jq -r '.id')
+            release_id=$(echo "$resp_body" | jq -r 'if type == "object" then (.id // empty) else empty end' 2>/dev/null || true)
+          fi
+
+          if [[ "$release_id" =~ ^[0-9]+$ ]]; then
             echo "Gitee Release ${TAG} 已存在 (id=${release_id})，更新附件..."
           else
             prerelease_bool=false
@@ -329,12 +333,21 @@ jobs:
               echo "Error: 创建 Gitee Release 失败 (HTTP $create_code): $create_body" >&2
               exit 1
             fi
-            release_id=$(echo "$create_body" | jq -r '.id')
+            release_id=$(echo "$create_body" | jq -r 'if type == "object" then (.id // empty) else empty end' 2>/dev/null || true)
+            if [[ ! "$release_id" =~ ^[0-9]+$ ]]; then
+              echo "Error: Gitee Release 创建响应未返回有效 id: $create_body" >&2
+              exit 1
+            fi
             echo "已创建 Gitee Release ${TAG} (id=${release_id})"
           fi
 
           # 5. 获取已有附件列表，避免重跑时出现重复附件
-          attach_list=$(curl -sS "${api_base}/releases/${release_id}/attach_files?access_token=${GITEE_TOKEN}" || echo "[]")
+          attach_raw=$(curl -sS "${api_base}/releases/${release_id}/attach_files?access_token=${GITEE_TOKEN}" || echo "[]")
+          if echo "$attach_raw" | jq -e 'type == "array"' >/dev/null 2>&1; then
+            attach_list="$attach_raw"
+          else
+            attach_list="[]"
+          fi
 
           for asset in release-assets/*; do
             asset_name=$(basename "$asset")
