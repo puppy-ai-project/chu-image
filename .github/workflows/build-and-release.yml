@@ -18,6 +18,11 @@ on:
         required: false
         default: false
         type: boolean
+      reuse_github_release:
+        description: 跳过重新编译，直接复用当前版本已有的 GitHub Release 安装包（用于快速补推 Gitee）
+        required: false
+        default: false
+        type: boolean
       release_notes:
         description: 自定义发布说明（留空则自动生成）
         required: false
@@ -82,6 +87,7 @@ jobs:
   build-mac:
     name: Build macOS (arm64 + x64)
     needs: prepare
+    if: ${{ !inputs.reuse_github_release }}
     runs-on: macos-15
     steps:
       - name: Checkout repository
@@ -125,6 +131,7 @@ jobs:
   build-win:
     name: Build Windows (x64 MSI)
     needs: prepare
+    if: ${{ !inputs.reuse_github_release }}
     runs-on: windows-latest
     steps:
       - name: Checkout repository
@@ -166,6 +173,7 @@ jobs:
   release:
     name: Publish Releases
     needs: [prepare, build-mac, build-win]
+    if: ${{ always() && needs.prepare.result == 'success' && (inputs.reuse_github_release || (needs.build-mac.result == 'success' && needs.build-win.result == 'success')) }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository (full history for Gitee sync)
@@ -174,23 +182,39 @@ jobs:
           fetch-depth: 0
 
       - name: Download macOS artifacts
+        if: ${{ !inputs.reuse_github_release }}
         uses: actions/download-artifact@v4
         with:
           name: mac-packages
           path: release-assets
 
       - name: Download Windows artifact
+        if: ${{ !inputs.reuse_github_release }}
         uses: actions/download-artifact@v4
         with:
           name: win-packages
           path: release-assets
+
+      - name: Download existing GitHub Release assets
+        if: ${{ inputs.reuse_github_release }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release-assets
+          gh release download "$TAG" --dir release-assets
+          ls -lh release-assets
 
       - name: Generate SHA-256 checksums
         shell: bash
         run: |
           set -euo pipefail
           cd release-assets
-          sha256sum ChuImage-* ChuImage_* > SHA256SUMS.txt
+          if [[ ! -s SHA256SUMS.txt ]]; then
+            sha256sum ChuImage-* ChuImage_* > SHA256SUMS.txt
+          fi
           ls -lh
           cat SHA256SUMS.txt
 
