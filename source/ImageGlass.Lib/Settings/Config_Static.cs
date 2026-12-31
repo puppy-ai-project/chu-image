@@ -599,6 +599,12 @@ public partial class Config
         // seed pre-configured external tools; also runs on a failed load so they still work
         EnsurePredefinedTools(appConfig);
 
+        // OCR 为一次性工具，启动加载配置时清除历史残留，防止工具栏按钮初始高亮或自动恢复
+        if (string.Equals(appConfig.LastOpenedTool, ImageGlass.Tools.OcrTool.Id, StringComparison.Ordinal))
+        {
+            appConfig.LastOpenedTool = string.Empty;
+        }
+
         return appConfig;
     }
 

@@ -48,6 +48,7 @@ sealed class Program
             Core.FileSearchProvider = Core.CreateFileSearchProvider();
             Core.PreviewProvider = new PhotoPreviewProvider();
             Core.ShellProvider = new MacShellProvider();
+            Core.OcrProvider = new MacOcrProvider();
             Core.PrintProvider = new MacPrintProvider();
             Core.UpdateProvider = new MacUpdateProvider();
         });

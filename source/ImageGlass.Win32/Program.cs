@@ -49,6 +49,7 @@ sealed class Program
             Core.FileSearchProvider = Core.CreateFileSearchProvider();
             Core.PreviewProvider = new Win32PhotoPreviewProvider();
             Core.ShellProvider = new Win32ShellProvider();
+            Core.OcrProvider = new Win32OcrProvider();
             Core.PrintProvider = new Win32PrintProvider();
             Core.PipeSecurityProvider = new Win32PipeSecurityProvider();
             Core.UpdateProvider = new Win32UpdateProvider();

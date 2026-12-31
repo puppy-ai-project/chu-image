@@ -63,4 +63,11 @@
     <None Include="..\__assets\__app\**\*" Link="%(RecursiveDir)%(Filename)%(Extension)"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
   </ItemGroup>
+  <Target Name="BuildVisionBridge" BeforeTargets="PrepareForBuild" Inputs="Ocr.m;$(MSBuildProjectFullPath)" Outputs="$(IntermediateOutputPath)libChuOcr.dylib">
+    <MakeDir Directories="$(IntermediateOutputPath)" />
+    <Exec Command="xcrun clang -dynamiclib -install_name @rpath/libChuOcr.dylib -arch arm64 -arch x86_64 -mmacosx-version-min=11.0 -fobjc-arc -framework Vision -framework Foundation -framework CoreGraphics Ocr.m -o &quot;$(IntermediateOutputPath)libChuOcr.dylib&quot;" />
+  </Target>
+  <ItemGroup>
+    <None Include="$(IntermediateOutputPath)libChuOcr.dylib" Link="libChuOcr.dylib" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

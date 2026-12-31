@@ -74,6 +74,9 @@
     <Compile Update="Tools\Builtins\FrameNav\FrameNavToolControl.axaml.cs">
       <DependentUpon>FrameNavToolControl.axaml</DependentUpon>
     </Compile>
+    <Compile Update="Tools\Builtins\Ocr\OcrTool.axaml.cs">
+      <DependentUpon>OcrTool.axaml</DependentUpon>
+    </Compile>
     <Compile Update="Tools\Builtins\Projector\ProjectorToolControl.axaml.cs">
       <DependentUpon>ProjectorToolControl.axaml</DependentUpon>
     </Compile>

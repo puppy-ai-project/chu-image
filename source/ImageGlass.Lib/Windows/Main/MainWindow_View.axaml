@@ -568,7 +568,9 @@
                 <tool:ToolHostControl
                     x:Name="PART_ToolHost"
                     Grid.Row="1"
-                    Background="{DynamicResource IG_ToolHostBackgroundBrush}" />
+                    Background="{DynamicResource IgDarkBrush1B1D22}"
+                    BorderBrush="{DynamicResource IgDarkBrush12FFFFFF}"
+                    BorderThickness="0,1,0,0" />
             </Grid>
 
             <!--  Gallery  -->

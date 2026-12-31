@@ -167,6 +167,7 @@ public partial class AppAPIProvider
 
 
         // Tools
+        new(LangId.Menu_MnuOcr, API.IG_ToggleTool, OcrTool.Id, [new(Key.Y)]),
         new(LangId.Menu_MnuColorPicker,             API.IG_ToggleTool, ColorPickerToolControl.TOOL_ID,      [new(Key.K)]),
         new(LangId.Menu_MnuCropTool,                API.IG_ToggleTool, CropImageToolControl.TOOL_ID,        [new(Key.C)]),
         new(LangId.Menu_MnuFrameNav,                API.IG_ToggleTool, FrameNavToolControl.TOOL_ID,         [new(Key.F)]),

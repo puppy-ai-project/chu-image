@@ -109,6 +109,8 @@ public partial class AppAPIProvider
     {
         if (!registerTools) return;
         // Register built-in hosted plugins (via ToolControlAdapter)
+        if (Core.OcrProvider != null)
+            Core.ToolRegistry.Register(OcrTool.Id, new ToolControlAdapter(OcrTool.Id, v => new OcrTool { Viewer = v }));
         Core.ToolRegistry.Register(ColorPickerToolControl.TOOL_ID,
             new ToolControlAdapter(ColorPickerToolControl.TOOL_ID, v => new ColorPickerToolControl { Viewer = v }));
         Core.ToolRegistry.Register(CropImageToolControl.TOOL_ID,
@@ -3183,6 +3185,12 @@ public partial class AppAPIProvider
 
             if (string.Equals(currentToolId, toolId, StringComparison.Ordinal))
             {
+                if (ToolHost.Tool is OcrTool { CanRetry: true } ocr)
+                {
+                    ocr.Retry();
+                    return;
+                }
+
                 // Close: save settings first, then close UI
                 if (ToolHost.Tool is { } currentTool)
                 {

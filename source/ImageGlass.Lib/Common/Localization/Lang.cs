@@ -888,6 +888,13 @@ public class Lang
 
         #region Main Menu > Tools
         new(LangId.Menu_MnuTools, "Tools"), //v3.0
+        new(LangId.Menu_MnuOcr, "Recognize text"),
+        new(LangId.Ocr_NoImage, "Open an image or pause playback"),
+        new(LangId.Ocr_Busy, "Recognizing text…"),
+        new(LangId.Ocr_Empty, "No text found"),
+        new(LangId.Ocr_Hint, "Drag over text to select it"),
+        new(LangId.Ocr_Failed, "Recognition failed. Try again."),
+        new(LangId.Ocr_CopyFailed, "Could not copy text"),
         new(LangId.Menu_MnuColorPicker, "Color picker"), //v5.0
         new(LangId.Menu_MnuCropTool, "Crop image"), // v7.6
         new(LangId.Menu_MnuResizeTool, "Resize image"), // v9.2

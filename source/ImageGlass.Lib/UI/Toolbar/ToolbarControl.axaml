@@ -716,6 +716,10 @@
                                     LangKey="Menu_MnuTools">
                                     <ui:PhMenuItem
                                         Click="MainMenuItem_Click"
+                                        IsVisible="{OnPlatform False, Windows=True, macOS=True, x:TypeArguments=x:Boolean}"
+                                        LangKey="Menu_MnuOcr" />
+                                    <ui:PhMenuItem
+                                        Click="MainMenuItem_Click"
                                         IconBrush="{DynamicResource IgIconPinkBrush}"
                                         IconData="{StaticResource IconToolColorPicker}"
                                         LangKey="Menu_MnuColorPicker" />

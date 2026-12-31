@@ -849,6 +849,7 @@ public partial class MainWindowView : PhControl
 
         // motion/live photo overlay button
         PART_ToolHost.PropertyChanged += PART_ToolHost_PropertyChanged;
+        UpdateGalleryVisibility();
         UpdateMotionButtonState();
 
         // the in-app message keeps clear of the image info bar
@@ -932,6 +933,7 @@ public partial class MainWindowView : PhControl
             Dispatcher.UIThread.Post(() => { if (IsLoaded) Config_PropertyChanged(sender, e); });
             return;
         }
+        if (e.PropertyName == nameof(Config.ShowGallery)) UpdateGalleryVisibility();
         if (e.PropertyName == nameof(Config.ThumbnailSize)) UpdateGalleryOverlayWidth();
         if (e.PropertyName == nameof(Config.Layout) || e.PropertyName == nameof(Config.ShowToolbar))
         {
@@ -1230,6 +1232,7 @@ public partial class MainWindowView : PhControl
         if (e.Property == BoundsProperty) UpdateGalleryOverlayMargin();
         if (e.Property == ToolHostControl.PluginContentProperty)
         {
+            if (e.OldValue is OcrTool || e.NewValue is OcrTool) UpdateGalleryVisibility();
             UpdateMotionButtonState();
         }
     }
@@ -1452,6 +1455,7 @@ public partial class MainWindowView : PhControl
         const string iconCopyPath = "M9.5 17H7A5 5 0 0 1 7 7H9.5A.75.75 0 0 1 9.5 8.5H7A3.5 3.5 0 0 0 7 15.5H9.5A.75.75 0 0 1 9.5 17ZM14.5 7H17A5 5 0 0 1 17 17H14.5A.75.75 0 0 1 14.5 15.5H17A3.5 3.5 0 0 0 17 8.5H14.5A.75.75 0 0 1 14.5 7ZM8.25 11.25H15.75A.75.75 0 0 1 15.75 12.75H8.25A.75.75 0 0 1 8.25 11.25Z";
         const string iconCopyFile = "M11.75 2C9.95507 2 8.5 3.45508 8.5 5.25V23.25C8.5 25.0449 9.95507 26.5 11.75 26.5H23.75C25.5449 26.5 27 25.0449 27 23.25V5.25C27 3.45507 25.5449 2 23.75 2H11.75ZM10.5 5.25C10.5 4.55964 11.0596 4 11.75 4H23.75C24.4404 4 25 4.55964 25 5.25V23.25C25 23.9404 24.4404 24.5 23.75 24.5H11.75C11.0596 24.5 10.5 23.9404 10.5 23.25V5.25ZM7 5.74902C5.82552 6.2388 5 7.39797 5 8.74994V23.4999C5 27.0898 7.91015 29.9999 11.5 29.9999H20.25C21.6021 29.9999 22.7613 29.1743 23.2511 27.9996H20.2786C20.2691 27.9998 20.2596 27.9999 20.25 27.9999H11.5C9.01472 27.9999 7 25.9852 7 23.4999V5.74902Z";
         const string iconRename = "M20.9519 3.0481C19.5543 1.65058 17.2885 1.65064 15.8911 3.04825L3.94103 14.9997C3.5347 15.4061 3.2491 15.9172 3.116 16.4762L2.02041 21.0777C1.96009 21.3311 2.03552 21.5976 2.21968 21.7817C2.40385 21.9659 2.67037 22.0413 2.92373 21.981L7.52498 20.8855C8.08418 20.7523 8.59546 20.4666 9.00191 20.0601L20.952 8.10861C22.3493 6.71112 22.3493 4.4455 20.9519 3.0481ZM16.9518 4.10884C17.7634 3.29709 19.0795 3.29705 19.8912 4.10876C20.7028 4.9204 20.7029 6.23632 19.8913 7.04801L19 7.93946L16.0606 5.00012L16.9518 4.10884ZM15 6.06084L17.9394 9.00018L7.94119 18.9995C7.73104 19.2097 7.46668 19.3574 7.17755 19.4263L3.76191 20.2395L4.57521 16.8237C4.64402 16.5346 4.79168 16.2704 5.00175 16.0603L15 6.06084Z";
+        const string iconOcr = "M3 7V5a2 2 0 0 1 2-2h2.25a.75.75 0 0 1 0 1.5H5a.5.5 0 0 0-.5.5v2a.75.75 0 0 1-1.5 0Zm13.75-4H19a2 2 0 0 1 2 2v2a.75.75 0 0 1-1.5 0V5a.5.5 0 0 0-.5-.5h-2.25a.75.75 0 0 1 0-1.5ZM3.75 16.25a.75.75 0 0 1 .75.75v2a.5.5 0 0 0 .5.5h2.25a.75.75 0 0 1 0 1.5H5a2 2 0 0 1-2-2v-2a.75.75 0 0 1 .75-.75Zm16.5 0a.75.75 0 0 1 .75.75v2a2 2 0 0 1-2 2h-2.25a.75.75 0 0 1 0-1.5H19a.5.5 0 0 0 .5-.5v-2a.75.75 0 0 1 .75-.75ZM8 8.75a.75.75 0 0 1 .75-.75h6.5a.75.75 0 0 1 0 1.5h-2.5v5.75h1.5a.75.75 0 0 1 0 1.5h-4.5a.75.75 0 0 1 0-1.5h1.5V9.5h-2.5A.75.75 0 0 1 8 8.75Z";
         const string iconTrash = "M6.442 2.5a2 2 0 0 1 2-2h3.046a2 2 0 0 1 2 2v.314c0 .036-.003.07-.01.105h4.952a.5.5 0 1 1 0 1h-.764l-1.558 13.507a2.5 2.5 0 0 1-2.484 2.214H6.306a2.5 2.5 0 0 1-2.484-2.214L2.264 3.92H1.5a.5.5 0 0 1 0-1h4.953a.502.502 0 0 1-.011-.105V2.5Zm.989.419h5.068a.501.501 0 0 1-.01-.105V2.5a1 1 0 0 0-1-1H8.441a1 1 0 0 0-1 1v.314c0 .036-.004.07-.011.105Zm-4.16 1L4.815 17.31a1.5 1.5 0 0 0 1.49 1.329h7.318a1.5 1.5 0 0 0 1.49-1.329L16.66 3.92H3.27Zm5.38 3.337a.5.5 0 1 0-1 0v7.256a.5.5 0 0 0 1 0V7.256Zm3.128-.5a.5.5 0 0 1 .5.5v7.256a.5.5 0 0 1-1 0V7.256a.5.5 0 0 1 .5-.5Z";
         const string iconFolder = "M3.50014 6.25C3.50014 5.2835 4.28364 4.5 5.25014 4.5H8.12882C8.32773 4.5 8.5185 4.57902 8.65915 4.71967L10.7198 6.78033C10.8605 6.92098 11.0512 7 11.2501 7H16.7501C17.7166 7 18.5001 7.7835 18.5001 8.75C18.5001 8.83602 18.5146 8.91866 18.5413 8.99561L8.71867 8.99561C7.37893 8.99561 6.14095 9.71035 5.47108 10.8706L3.50014 14.2844V6.25ZM2.00036 17.7883C2.02089 19.5656 3.468 21 5.25014 21H11.0001C11.0292 21 11.058 20.9983 11.0862 20.9951H16.2812C17.6209 20.9951 18.8589 20.2804 19.5288 19.1201L22.5596 13.8706C23.7748 11.7657 22.3337 9.14964 19.9567 9.00214C19.9848 8.92334 20.0001 8.83846 20.0001 8.75C20.0001 6.95507 18.5451 5.5 16.7501 5.5H11.5608L9.71981 3.65901C9.29786 3.23705 8.72556 3 8.12882 3H5.25014C3.45522 3 2.00014 4.45507 2.00014 6.25V17.71C1.9999 17.7362 1.99997 17.7623 2.00036 17.7883ZM8.71867 10.4956L19.745 10.4956C21.0921 10.4956 21.9341 11.9539 21.2605 13.1206L18.2297 18.3701C17.8278 19.0663 17.085 19.4951 16.2812 19.4951H5.25485C3.9077 19.4951 3.06573 18.0368 3.7393 16.8701L6.77011 11.6206C7.17204 10.9245 7.91482 10.4956 8.71867 10.4956Z";
 
@@ -1464,7 +1468,7 @@ public partial class MainWindowView : PhControl
         };
         imageInfoItem.Click += (_, _) => OwnerWindow.ToggleImageInfoWindow();
 
-        var items = new object[]
+        var items = new List<object>
         {
             new PhMenuItem
             {
@@ -1493,6 +1497,23 @@ public partial class MainWindowView : PhControl
             },
             CreateDangerMenuItem(iconTrash),
             new Separator(),
+        };
+
+        if (Core.OcrProvider is not null)
+        {
+            items.Add(new PhMenuItem
+            {
+                LangKey = LangId.Menu_MnuOcr,
+                Tag = API.IG_ToggleTool,
+                Icon = CreateContextMenuIcon(iconOcr, "#22D3EE"),
+                Command = Core.API?.GetApiCommand(API.IG_ToggleTool, OwnerWindow),
+                CommandParameter = OcrTool.Id,
+                HotkeyText = AppAPIProvider.GetMenuHotkeyText(LangId.Menu_MnuOcr),
+            });
+        }
+
+        items.AddRange(
+        [
             imageInfoItem,
             new Separator(),
             new PhMenuItem
@@ -1503,7 +1524,7 @@ public partial class MainWindowView : PhControl
                 Command = Core.API?.GetApiCommand(API.IG_OpenLocation, OwnerWindow),
                 HotkeyText = AppAPIProvider.GetMenuHotkeyText(LangId.Menu_MnuOpenLocation),
             },
-        };
+        ]);
 
         foreach (var item in items)
         {
@@ -1625,7 +1646,9 @@ public partial class MainWindowView : PhControl
                 {
                     item.HotkeyText = AppAPIProvider.GetMenuHotkeyText(key);
                 }
-                item.IsEnabled = hasFile || Equals(item.Tag, "ImageInfo");
+                item.IsEnabled = hasFile
+                    || Equals(item.Tag, "ImageInfo")
+                    || (item.LangKey == LangId.Menu_MnuOcr && PART_Viewer.OcrSource is not null);
             }
         }
     }
@@ -1671,6 +1694,7 @@ public partial class MainWindowView : PhControl
             LangId.Menu_MnuCopyPath => isDark ? "#818CF8" : "#4F46E5",
             LangId.Menu_MnuCopyFile => isDark ? "#38BDF8" : "#0284C7",
             LangId.Menu_MnuRename => isDark ? "#FBBF24" : "#D97706",
+            LangId.Menu_MnuOcr => isDark ? "#22D3EE" : "#0891B2",
             LangId.Menu_MnuOpenLocation => isDark ? "#34D399" : "#059669",
             _ => isDark ? "#E2E8F0" : "#334155",
         };
@@ -2116,8 +2140,8 @@ public partial class MainWindowView : PhControl
         PART_ImageInfoOverlay.Margin = new Thickness(20, isToolbarTop ? 62 : 10, 20, 0);
 
         // 3. update gallery initial width
-        UpdateGalleryWidth();
-        ApplyFullscreenVisibility();
+        PART_Toolbar.IsVisible = !_fullscreenHidesToolbar;
+        UpdateGalleryVisibility();
         UpdateTitleBarTitleWidth();
     }
 
@@ -2128,11 +2152,14 @@ public partial class MainWindowView : PhControl
         ApplyAppLayout();
     }
 
-    private void ApplyFullscreenVisibility()
+    // OCR only affects this window. Keep the user's gallery preference live.
+    private bool ShouldShowGallery => Core.Config.ShowGallery
+        && !_fullscreenHidesGallery && PART_ToolHost.Tool is not OcrTool;
+
+    private void UpdateGalleryVisibility()
     {
-        PART_Toolbar.IsVisible = !_fullscreenHidesToolbar;
-        PART_Gallery.IsVisible = !_fullscreenHidesGallery;
-        if (_fullscreenHidesGallery) PART_GalleryResizer.IsVisible = false;
+        PART_Gallery.IsVisible = ShouldShowGallery;
+        UpdateGalleryWidth();
     }
 
     private void UpdateGalleryOverlayMargin()
@@ -2187,8 +2214,9 @@ public partial class MainWindowView : PhControl
 
 
         // 3. hide gallery space
-        if (!Core.Config.ShowGallery || _fullscreenHidesGallery)
+        if (!ShouldShowGallery)
         {
+            PART_Layout.ColumnDefinitions[galleryColIndex].MinWidth = 0;
             PART_Layout.ColumnDefinitions[galleryColIndex].Width = new(0);
             PART_Layout.ColumnDefinitions[galleryResizerColIndex].Width = new(0);
             PART_GalleryResizer.IsVisible = false;

@@ -379,8 +379,11 @@ public partial class ViewerControl : PhControl
     }
 
 
+    internal ImageGlass.Tools.OcrTool? TextTool { get; set; }
+
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
+        if (TextTool?.Press(e) == true) { e.Handled = true; return; }
         base.OnPointerPressed(e);
 
         var p = e.GetCurrentPoint(this);
@@ -435,6 +438,7 @@ public partial class ViewerControl : PhControl
 
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
+        if (TextTool?.Release(e) == true) { e.Handled = true; return; }
         var isThumbButton = IsThumbButton(e.InitialPressMouseButton);
 
         // a thumb button owns no drag gesture, so releasing one must not end a pan or a
@@ -483,6 +487,7 @@ public partial class ViewerControl : PhControl
 
     protected override void OnPointerMoved(PointerEventArgs e)
     {
+        if (TextTool?.Move(e) == true) { e.Handled = true; return; }
         base.OnPointerMoved(e);
         var p = e.GetCurrentPoint(this);
         var requestRerender = false;
@@ -531,7 +536,7 @@ public partial class ViewerControl : PhControl
     protected override void OnDoubleTapped(TappedEventArgs e)
     {
         base.OnDoubleTapped(e);
-        if (EnableSelection) return;
+        if (EnableSelection || TextTool != null) return;
 
 
         // exclude nav button regions
@@ -686,7 +691,7 @@ public partial class ViewerControl : PhControl
         if (!IsThumbButton(e.InitialPressMouseButton))
         {
             if (_mouseClickDownPoint is null) return;
-            if (EnableSelection) return;
+            if (EnableSelection || TextTool != null) return;
 
             var pos = e.GetPosition(this);
 

@@ -119,6 +119,7 @@ public static class Core
     /// Provides a singleton instance to manage Print service.
     /// </summary>
     public static IPrintProvider PrintProvider { get; set; } = null!;
+    public static IOcrProvider? OcrProvider { get; set; }
 
 
     /// <summary>

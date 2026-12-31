@@ -21,6 +21,7 @@ using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Svg.Skia;
 using ImageGlass.Common.Actions;
+using ImageGlass.Tools;
 using ImageGlass.Common.AppThemes;
 using ImageGlass.Common;
 using ImageGlass.Common.Localization;
@@ -450,6 +451,20 @@ public partial class ToolbarControl : PhControl
         int secondaryIndex = -1;
 
         var items = ItemsSource.ToList();
+        // Also expose OCR in saved layouts created before the tool was available.
+        if (Core.OcrProvider != null && !items.Any(item => item.Id == "Btn_Ocr"))
+        {
+            var picker = items.FindIndex(item => item.Id == "Btn_ColorPicker");
+            items.Insert(picker < 0 ? items.Count : picker + 1, new ToolbarItemModel
+            {
+                Id = "Btn_Ocr",
+                Image = System.IO.Path.Combine(AppContext.BaseDirectory, "Ocr.svg"),
+                Text = Lang.KeysMap[LangId.Menu_MnuOcr],
+                ConfigBinding = nameof(Config.LastOpenedTool),
+                ConfigBindingValue = OcrTool.Id,
+                OnClick = new(LangId.Menu_MnuOcr, API.IG_ToggleTool, OcrTool.Id),
+            });
+        }
         if (!items.Any(item => item.Id == "Btn_Delete"))
         {
             var delete = Config.BuiltInToolbarItems.First(item => item.Id == "Btn_Delete");

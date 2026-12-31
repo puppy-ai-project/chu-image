@@ -481,8 +481,15 @@ public partial class MainWindow : PhWindow
         // load color profile
         Core.UpdateDestColorProfile();
 
-        // restore last opened tool
-        _ = await Core.API.RunApiAsync(API.IG_OpenTool, Core.Config.LastOpenedTool);
+        // restore last opened tool (OCR 是一次性工具，启动时不恢复)
+        if (string.Equals(Core.Config.LastOpenedTool, OcrTool.Id, StringComparison.Ordinal))
+        {
+            Core.Config.LastOpenedTool = string.Empty;
+        }
+        else
+        {
+            _ = await Core.API.RunApiAsync(API.IG_OpenTool, Core.Config.LastOpenedTool);
+        }
     }
 
 
@@ -644,12 +651,12 @@ public partial class MainWindow : PhWindow
             return;
         }
 
-        // Escape cancels cropping before the application's exit shortcut can run.
+        // Escape closes selection tools before the application's exit shortcut can run.
         if (new Hotkey(e).IsSame(Key.Escape)
-            && PART_MainView.PART_ToolHost.Tool?.ToolId == CropImageToolControl.TOOL_ID)
+            && PART_MainView.PART_ToolHost.Tool is CropImageToolControl or OcrTool)
         {
             e.Handled = true;
-            await Core.API.RunApiAsync(API.IG_CloseTool, CropImageToolControl.TOOL_ID);
+            await Core.API.RunApiAsync(API.IG_CloseTool, PART_MainView.PART_ToolHost.Tool.ToolId);
             return;
         }
 
@@ -682,6 +689,14 @@ public partial class MainWindow : PhWindow
         if (e.Handled || e.Source is TextBox or NumericUpDown or MaskedTextBox or AutoCompleteBox) return;
 
         var viewer = PART_MainView.PART_Viewer;
+        if (PART_MainView.PART_ToolHost.Tool is OcrTool ocr && e.KeyModifiers == Hotkey.Ctrl && e.Key is Key.C or Key.A)
+        {
+            e.Handled = true;
+            if (e.Key == Key.C) await ocr.CopyAsync();
+            else ocr.SelectAll();
+            return;
+        }
+
         if (PART_MainView.PART_ToolHost.Tool?.ToolId == CropImageToolControl.TOOL_ID
             && viewer.SourceSelection.IsEmpty && e.KeyModifiers == Hotkey.Ctrl)
         {
@@ -709,6 +724,19 @@ public partial class MainWindow : PhWindow
             || PART_MainView.IsAboutOverlayOpen
             || PART_MainView.IsSettingsOverlayOpen
             || PART_MainView.IsImageInfoOverlayOpen) return;
+
+        if (Core.OcrProvider != null && e.Key == Key.Y)
+        {
+            e.Handled = true;
+            await Core.API.RunApiAsync(API.IG_ToggleTool, OcrTool.Id);
+            return;
+        }
+
+        if (PART_MainView.PART_ToolHost.Tool is OcrTool && e.Key is Key.Left or Key.Right)
+        {
+            e.Handled = true;
+            return;
+        }
 
         API? action = e.Key switch
         {
@@ -830,10 +858,15 @@ public partial class MainWindow : PhWindow
 
 
         // persist the current hosted tool's settings, but keep LastOpenedTool intact
-        // (IG_CloseTool clears it) so the tool is re-opened on next launch
+        // (IG_CloseTool clears it) so the tool is re-opened on next launch;
+        // OCR 为一次性操作，不持久化恢复状态
         if (PART_MainView.PART_ToolHost.Tool is ITool toolToSave)
         {
             ToolRegistry.SaveToolSettings(toolToSave);
+        }
+        if (string.Equals(Core.Config.LastOpenedTool, OcrTool.Id, StringComparison.Ordinal))
+        {
+            Core.Config.LastOpenedTool = string.Empty;
         }
 
         return await Core.Config.SaveAsync();

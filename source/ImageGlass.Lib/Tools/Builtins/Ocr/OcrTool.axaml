@@ -1,0 +1,442 @@
+<ui:PhControl
+    x:Class="ImageGlass.Tools.OcrTool"
+    xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:ui="using:ImageGlass.UI"
+    mc:Ignorable="d"
+    d:DesignHeight="156"
+    d:DesignWidth="960"
+    x:Name="Root"
+    HorizontalAlignment="Stretch"
+    Padding="14,10,44,10">
+
+    <ui:PhControl.Resources>
+        <!--  卡片顶高光微立体边框（与取色器工作台同源）  -->
+        <LinearGradientBrush x:Key="OcrCardBorderGradient" StartPoint="0,0" EndPoint="0,1">
+            <GradientStop Offset="0.0" Color="{DynamicResource IgDarkColor28FFFFFF}" />
+            <GradientStop Offset="1.0" Color="{DynamicResource IgDarkColor12FFFFFF}" />
+        </LinearGradientBrush>
+
+        <!--  主操作按钮高亮渐变  -->
+        <LinearGradientBrush x:Key="OcrPrimaryBtnBg" StartPoint="0,0" EndPoint="0,1">
+            <GradientStop Offset="0.0" Color="#3B82F6" />
+            <GradientStop Offset="1.0" Color="#2563EB" />
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="OcrPrimaryBtnHoverBg" StartPoint="0,0" EndPoint="0,1">
+            <GradientStop Offset="0.0" Color="#60A5FA" />
+            <GradientStop Offset="1.0" Color="#3B82F6" />
+        </LinearGradientBrush>
+
+        <!--  干净的扁平圆角按钮模板  -->
+        <ControlTemplate x:Key="OcrCleanButtonTemplate" TargetType="Button">
+            <Border
+                x:Name="PART_Border"
+                Padding="{TemplateBinding Padding}"
+                Background="{TemplateBinding Background}"
+                BorderBrush="{TemplateBinding BorderBrush}"
+                BorderThickness="{TemplateBinding BorderThickness}"
+                CornerRadius="{TemplateBinding CornerRadius}">
+                <ContentPresenter
+                    HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                    VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                    Content="{TemplateBinding Content}"
+                    ContentTemplate="{TemplateBinding ContentTemplate}"
+                    RecognizesAccessKey="True" />
+            </Border>
+        </ControlTemplate>
+    </ui:PhControl.Resources>
+
+    <ui:PhControl.Styles>
+        <!--  次级幽灵操作按钮  -->
+        <Style Selector="Button.ocr-ghost-btn">
+            <Setter Property="Template" Value="{StaticResource OcrCleanButtonTemplate}" />
+            <Setter Property="Height" Value="28" />
+            <Setter Property="Padding" Value="10,0" />
+            <Setter Property="CornerRadius" Value="7" />
+            <Setter Property="Background" Value="{DynamicResource IgDarkBrush0AFFFFFF}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource IgDarkBrush14FFFFFF}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Foreground" Value="{DynamicResource IgDarkBrushF3F4F6}" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Transitions">
+                <Transitions>
+                    <BrushTransition Property="Background" Duration="0:0:0.12" />
+                    <BrushTransition Property="BorderBrush" Duration="0:0:0.12" />
+                </Transitions>
+            </Setter>
+        </Style>
+        <Style Selector="Button.ocr-ghost-btn:pointerover">
+            <Setter Property="Background" Value="{DynamicResource IgDarkBrush16FFFFFF}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource IgDarkBrush2EFFFFFF}" />
+        </Style>
+        <Style Selector="Button.ocr-ghost-btn:pressed">
+            <Setter Property="Background" Value="{DynamicResource IgDarkBrush22FFFFFF}" />
+        </Style>
+        <Style Selector="Button.ocr-ghost-btn:disabled">
+            <Setter Property="Opacity" Value="0.42" />
+            <Setter Property="Cursor" Value="Arrow" />
+        </Style>
+
+        <!--  主蓝光强调按钮（复制选中）  -->
+        <Style Selector="Button.ocr-primary-btn">
+            <Setter Property="Template" Value="{StaticResource OcrCleanButtonTemplate}" />
+            <Setter Property="Height" Value="28" />
+            <Setter Property="Padding" Value="12,0" />
+            <Setter Property="CornerRadius" Value="7" />
+            <Setter Property="Background" Value="{StaticResource OcrPrimaryBtnBg}" />
+            <Setter Property="BorderBrush" Value="#6093C5FD" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Foreground" Value="#FFFFFF" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Button.ocr-primary-btn:pointerover">
+            <Setter Property="Background" Value="{StaticResource OcrPrimaryBtnHoverBg}" />
+        </Style>
+        <Style Selector="Button.ocr-primary-btn:pressed">
+            <Setter Property="Opacity" Value="0.88" />
+        </Style>
+        <Style Selector="Button.ocr-primary-btn:disabled">
+            <Setter Property="Opacity" Value="0.38" />
+            <Setter Property="Cursor" Value="Arrow" />
+        </Style>
+
+        <!--  图标微按钮（重新识别、折叠预览）  -->
+        <Style Selector="Button.ocr-icon-btn">
+            <Setter Property="Template" Value="{StaticResource OcrCleanButtonTemplate}" />
+            <Setter Property="Width" Value="28" />
+            <Setter Property="Height" Value="28" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="CornerRadius" Value="7" />
+            <Setter Property="Background" Value="{DynamicResource IgDarkBrush0AFFFFFF}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource IgDarkBrush14FFFFFF}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Button.ocr-icon-btn:pointerover">
+            <Setter Property="Background" Value="{DynamicResource IgDarkBrush16FFFFFF}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource IgDarkBrush2EFFFFFF}" />
+        </Style>
+        <Style Selector="Button.ocr-icon-btn:disabled">
+            <Setter Property="Opacity" Value="0.38" />
+            <Setter Property="Cursor" Value="Arrow" />
+        </Style>
+
+        <!--  识别文本预览凹槽输入框  -->
+        <Style Selector="TextBox.ocr-preview-box">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Foreground" Value="{DynamicResource IgDarkBrushF3F4F6}" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Padding" Value="10,7" />
+            <Setter Property="IsReadOnly" Value="True" />
+            <Setter Property="AcceptsReturn" Value="True" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="SelectionBrush" Value="#5538BDF8" />
+        </Style>
+        <Style Selector="TextBox.ocr-preview-box /template/ Border#PART_BorderElement">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+        </Style>
+        <Style Selector="TextBox.ocr-preview-box:pointerover /template/ Border#PART_BorderElement">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+        </Style>
+        <Style Selector="TextBox.ocr-preview-box:focus /template/ Border#PART_BorderElement">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+        </Style>
+    </ui:PhControl.Styles>
+
+    <!--  主卡片容器  -->
+    <Border
+        HorizontalAlignment="Stretch"
+        MaxWidth="1280"
+        Padding="13,10"
+        Background="{DynamicResource IgDarkBrush191B20}"
+        BorderBrush="{StaticResource OcrCardBorderGradient}"
+        BorderThickness="1"
+        CornerRadius="11">
+        <StackPanel Spacing="9">
+
+            <!--  ================================================  -->
+            <!--  第一行：品牌识别头 + 动态状态胶囊 + 精巧动作按钮组  -->
+            <!--  ================================================  -->
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+
+                <!--  左侧：OCR 徽标 + 标题 + 状态胶囊  -->
+                <StackPanel
+                    Grid.Column="0"
+                    Orientation="Horizontal"
+                    Spacing="10"
+                    VerticalAlignment="Center">
+                    <!--  青蓝微光文字扫描图标徽章  -->
+                    <Border
+                        Width="30"
+                        Height="30"
+                        VerticalAlignment="Center"
+                        Background="{DynamicResource IgIconCyanSoftBrush}"
+                        BorderBrush="{DynamicResource IgDarkBrush24FFFFFF}"
+                        BorderThickness="1"
+                        CornerRadius="8">
+                        <Path
+                            Width="15"
+                            Height="15"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            Data="M3 7V5a2 2 0 0 1 2-2h2m10 0h2a2 2 0 0 1 2 2v2m0 10v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M8 8h8M12 8v8m-2 0h4"
+                            Stroke="{DynamicResource IgIconCyanBrush}"
+                            StrokeLineCap="Round"
+                            StrokeJoin="Round"
+                            StrokeThickness="1.8"
+                            Stretch="Uniform" />
+                    </Border>
+
+                    <StackPanel VerticalAlignment="Center" Spacing="1.5">
+                        <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+                            <TextBlock
+                                x:Name="PART_Title"
+                                VerticalAlignment="Center"
+                                FontSize="13"
+                                FontWeight="SemiBold"
+                                Foreground="{DynamicResource IgDarkBrushF3F4F6}"
+                                Text="文字识别" />
+
+                            <!--  状态胶囊（识别中 / 已识别统计 / 复制成功 / 错误提示）  -->
+                            <Border
+                                x:Name="PART_StatusBadge"
+                                Padding="7,1.5"
+                                VerticalAlignment="Center"
+                                Background="{DynamicResource IgIconCyanSoftBrush}"
+                                BorderBrush="{DynamicResource IgDarkBrush18FFFFFF}"
+                                BorderThickness="1"
+                                CornerRadius="10">
+                                <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                    <Ellipse
+                                        x:Name="PART_StatusDot"
+                                        Width="6"
+                                        Height="6"
+                                        VerticalAlignment="Center"
+                                        Fill="{DynamicResource IgIconCyanBrush}" />
+                                    <TextBlock
+                                        x:Name="PART_StatusBadgeText"
+                                        VerticalAlignment="Center"
+                                        FontSize="10.5"
+                                        FontWeight="SemiBold"
+                                        Foreground="{DynamicResource IgIconCyanBrush}"
+                                        Text="准备就绪" />
+                                </StackPanel>
+                            </Border>
+
+                            <!--  选中字数高亮胶囊（选择文字时显示）  -->
+                            <Border
+                                x:Name="PART_SelectionBadge"
+                                Padding="7,1.5"
+                                VerticalAlignment="Center"
+                                Background="{DynamicResource IgIconBlueSoftBrush}"
+                                BorderBrush="{DynamicResource IgDarkBrush3A3B82F6}"
+                                BorderThickness="1"
+                                CornerRadius="10"
+                                IsVisible="False">
+                                <TextBlock
+                                    x:Name="PART_SelectionBadgeText"
+                                    VerticalAlignment="Center"
+                                    FontSize="10.5"
+                                    FontWeight="SemiBold"
+                                    Foreground="{DynamicResource IgIconBlueBrush}" />
+                            </Border>
+                        </StackPanel>
+
+                        <TextBlock
+                            x:Name="PART_HintText"
+                            FontSize="11"
+                            Foreground="{DynamicResource IgDarkBrush8B92A0}"
+                            Text="在图片上拖动选择文字，或直接从下方预览区选取复制"
+                            TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </StackPanel>
+
+                <!--  右侧：快捷操作按钮组  -->
+                <StackPanel
+                    Grid.Column="2"
+                    Orientation="Horizontal"
+                    Spacing="6"
+                    VerticalAlignment="Center">
+
+                    <Button x:Name="PART_BtnRetry" Classes="link ocr-ghost-btn"
+                            IsVisible="False" Click="Rescan_Click" />
+                    <ComboBox
+                        x:Name="PART_Format"
+                        Width="112"
+                        Height="28"
+                        MinHeight="28"
+                        FontSize="11.5"
+                        CornerRadius="7"
+                        VerticalAlignment="Center"
+                        SelectionChanged="Format_SelectionChanged" />
+
+                    <!--  全选 / 取消选区  -->
+                    <Button
+                        x:Name="PART_BtnSelectAll"
+                        Classes="link ocr-ghost-btn"
+                        Click="SelectAll_Click"
+                        IsEnabled="False">
+                        <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                            <Path
+                                x:Name="PART_SelectAllIcon"
+                                Width="12"
+                                Height="12"
+                                VerticalAlignment="Center"
+                                Data="M4 6a2 2 0 0 1 2-2h2v1.5H6a.5.5 0 0 0-.5.5v2H4V6Zm12-2h2a2 2 0 0 1 2 2v2h-1.5V6a.5.5 0 0 0-.5-.5h-2V4ZM5.5 16v2a.5.5 0 0 0 .5.5h2V20H6a2 2 0 0 1-2-2v-2h1.5Zm13 0H20v2a2 2 0 0 1-2 2h-2v-1.5h2a.5.5 0 0 0 .5-.5v-2ZM8 9.25h8v1.5H8v-1.5Zm0 3.5h5.5v1.5H8v-1.5Z"
+                                Fill="{DynamicResource IgDarkBrush9CA3AF}"
+                                Stretch="Uniform" />
+                            <TextBlock x:Name="PART_TxtSelectAll" VerticalAlignment="Center" Text="全选" />
+                        </StackPanel>
+                    </Button>
+
+                    <!--  复制选中  -->
+                    <Button
+                        x:Name="PART_BtnCopy"
+                        Classes="link ocr-primary-btn"
+                        Click="CopySelected_Click"
+                        IsEnabled="False">
+                        <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                            <Path
+                                Width="11.5"
+                                Height="11.5"
+                                VerticalAlignment="Center"
+                                Data="{StaticResource IconCopy}"
+                                Fill="#FFFFFF"
+                                Stretch="Uniform" />
+                            <TextBlock x:Name="PART_TxtCopy" VerticalAlignment="Center" Text="复制选中" />
+                        </StackPanel>
+                    </Button>
+
+                    <!--  分隔细线  -->
+                    <Border
+                        Width="1"
+                        Height="16"
+                        Margin="2,0"
+                        VerticalAlignment="Center"
+                        Background="{DynamicResource IgDarkBrush14FFFFFF}" />
+
+                    <!--  重新识别  -->
+                    <Button
+                        x:Name="PART_BtnRescan"
+                        Classes="link ocr-icon-btn"
+                        Click="Rescan_Click">
+                        <Path
+                            Width="12.5"
+                            Height="12.5"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            Data="{StaticResource IconReset}"
+                            Fill="{DynamicResource IgIconAmberBrush}"
+                            Stretch="Uniform" />
+                    </Button>
+
+                    <!--  展开 / 收起文本预览区  -->
+                    <Button
+                        x:Name="PART_BtnTogglePreview"
+                        Classes="link ocr-icon-btn"
+                        Click="TogglePreview_Click"
+                        IsVisible="False">
+                        <Path
+                            x:Name="PART_TogglePreviewIcon"
+                            Width="11"
+                            Height="11"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            Data="{StaticResource IconChevronDown}"
+                            Fill="{DynamicResource IgDarkBrush9CA3AF}"
+                            Stretch="Uniform" />
+                    </Button>
+                </StackPanel>
+            </Grid>
+
+            <!--  识别中细长动态进度条  -->
+            <ProgressBar
+                x:Name="PART_BusyProgress"
+                Height="2.5"
+                CornerRadius="1.5"
+                Foreground="{DynamicResource IgIconCyanBrush}"
+                Background="{DynamicResource IgDarkBrush14FFFFFF}"
+                IsIndeterminate="True"
+                IsVisible="False" />
+
+            <!--  ================================================  -->
+            <!--  第二行：可自由划选复制的识别文本实时预览凹槽        -->
+            <!--  ================================================  -->
+            <Border
+                x:Name="PART_PreviewPanel"
+                Background="{DynamicResource IgDarkBrush15171C}"
+                BorderBrush="{DynamicResource IgDarkBrush14FFFFFF}"
+                BorderThickness="1"
+                CornerRadius="8"
+                IsVisible="False">
+                <Grid RowDefinitions="Auto,*">
+                    <!--  预览区微标头  -->
+                    <Border
+                        Grid.Row="0"
+                        Padding="10,4.5"
+                        BorderBrush="{DynamicResource IgDarkBrush0EFFFFFF}"
+                        BorderThickness="0,0,0,1">
+                        <Grid ColumnDefinitions="Auto,*,Auto">
+                            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                <Border
+                                    x:Name="PART_PreviewModePill"
+                                    Padding="5,1"
+                                    Background="{DynamicResource IgIconCyanSoftBrush}"
+                                    CornerRadius="4">
+                                    <TextBlock
+                                        x:Name="PART_PreviewModeText"
+                                        FontSize="10"
+                                        FontWeight="SemiBold"
+                                        Foreground="{DynamicResource IgIconCyanBrush}"
+                                        Text="全部识别结果" />
+                                </Border>
+                                <TextBlock
+                                    x:Name="PART_PreviewMetaText"
+                                    VerticalAlignment="Center"
+                                    FontSize="10.5"
+                                    Foreground="{DynamicResource IgDarkBrush8B92A0}" />
+                            </StackPanel>
+
+                            <TextBlock
+                                x:Name="PART_ShortcutHint"
+                                Grid.Column="2"
+                                VerticalAlignment="Center"
+                                FontSize="10"
+                                Foreground="{DynamicResource IgDarkBrush6F7785}"
+                                Text="可直接在下方划选局部文字 · Esc 关闭" />
+                        </Grid>
+                    </Border>
+
+                    <!--  可滚动只读文本预览框（固定紧凑高度，避免随文本长度抖动）  -->
+                    <TextBox
+                        x:Name="PART_PreviewTextBox"
+                        Grid.Row="1"
+                        Classes="ocr-preview-box"
+                        Height="56"
+                        MinHeight="56"
+                        MaxHeight="56"
+                        Padding="10,5"
+                        ScrollViewer.VerticalScrollBarVisibility="Auto"
+                        ScrollViewer.HorizontalScrollBarVisibility="Disabled" />
+                </Grid>
+            </Border>
+
+        </StackPanel>
+    </Border>
+</ui:PhControl>

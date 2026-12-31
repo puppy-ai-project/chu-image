@@ -191,6 +191,18 @@ public partial class ViewerControl
     }
 
 
+    internal event Action<DrawingContext>? DrawOcr;
+
+    internal SKImageRef? OcrSource
+    {
+        get { lock (_lock) return IsImageAnimating ? null : _imgRender ?? _imgSource; }
+    }
+
+    internal SKImageRef.ImageLease? AcquireOcrImage(SKImageRef source)
+    {
+        lock (_lock) return source == (_imgRender ?? _imgSource) ? source.Acquire() : null;
+    }
+
     public override void Render(DrawingContext c)
     {
         // right before drawing, so the mirror viewport matches the content it draws
@@ -202,6 +214,7 @@ public partial class ViewerControl
         {
             OnDrawCheckerboard(c);      // draw checkerboard
             OnDrawImage(c);             // draw image
+            DrawOcr?.Invoke(c);
             OnDrawSelection(c);         // draw selection
         }
 

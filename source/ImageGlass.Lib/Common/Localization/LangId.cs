@@ -415,6 +415,13 @@ public enum LangId
 
     #region Main Menu > Tools
     Menu_MnuTools,
+    Menu_MnuOcr,
+    Ocr_NoImage,
+    Ocr_Busy,
+    Ocr_Empty,
+    Ocr_Hint,
+    Ocr_Failed,
+    Ocr_CopyFailed,
     Menu_MnuColorPicker,
     Menu_MnuCropTool,
     Menu_MnuResizeTool,
