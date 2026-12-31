@@ -161,9 +161,10 @@ public partial class UpdateProvider : IUpdateProvider
 
         if (string.IsNullOrEmpty(assetUrl)) return null;
 
-        var publishedDate = !string.IsNullOrWhiteSpace(gitRelease.PublishedAt)
+        var rawPublishedDate = !string.IsNullOrWhiteSpace(gitRelease.PublishedAt)
             ? gitRelease.PublishedAt
             : gitRelease.CreatedAt;
+        var publishedDate = FormatPublishedDate(rawPublishedDate);
 
         var changelogUrl = !string.IsNullOrWhiteSpace(gitRelease.HtmlUrl)
             ? gitRelease.HtmlUrl
@@ -173,11 +174,31 @@ public partial class UpdateProvider : IUpdateProvider
         {
             Version = version,
             Title = string.IsNullOrWhiteSpace(gitRelease.Name) ? $"ChuImage v{version}" : gitRelease.Name,
-            Description = gitRelease.Body ?? string.Empty,
+            Description = gitRelease.Body?.Trim() ?? string.Empty,
             PublishedDate = publishedDate,
             UpdateUrl = assetUrl,
             ChangelogUrl = changelogUrl,
         };
+    }
+
+
+    /// <summary>
+    /// 将 ISO-8601 UTC 发布时间格式化为本地可读时间（yyyy-MM-dd HH:mm:ss）。
+    /// </summary>
+    private static string FormatPublishedDate(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return string.Empty;
+
+        if (DateTimeOffset.TryParse(
+            raw.Trim(),
+            System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.RoundtripKind,
+            out var dto))
+        {
+            return dto.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        return raw.Trim();
     }
 
 

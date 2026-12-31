@@ -137,6 +137,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Download macOS artifacts
         uses: actions/download-artifact@v4
@@ -177,18 +179,50 @@ jobs:
             git push origin "refs/tags/$TAG"
           fi
 
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "GitHub Release $TAG 已存在，覆盖上传最新构建产物..."
-            gh release upload "$TAG" release-assets/* --clobber
+          # 生成明确的变更日志（优先使用手动输入的 release_notes；否则基于上一个 tag 自动汇总提交记录）
+          NOTES_FILE="release-notes.md"
+          if [[ -n "$RELEASE_NOTES" ]]; then
+            printf '%s\n' "$RELEASE_NOTES" > "$NOTES_FILE"
           else
-            args=(release create "$TAG" release-assets/* --title "ChuImage $TAG")
+            PREV_TAG="$(git tag --sort=-v:refname | grep -Fxv "$TAG" | head -n 1 || true)"
+            if [[ -n "$PREV_TAG" ]]; then
+              COMMITS="$(git log "${PREV_TAG}..HEAD" --no-merges --pretty=format:'%s' \
+                | sed -E 's/^\[[^]]+\][[:space:]]*//' \
+                | grep -Ev '^[Bb]ump version to ' \
+                | awk '!seen[$0]++ { print "- " $0 }' || true)"
+            else
+              COMMITS="$(git log -n 20 --no-merges --pretty=format:'%s' \
+                | sed -E 's/^\[[^]]+\][[:space:]]*//' \
+                | grep -Ev '^[Bb]ump version to ' \
+                | awk '!seen[$0]++ { print "- " $0 }' || true)"
+            fi
+
+            if [[ -n "$COMMITS" ]]; then
+              {
+                echo "### 更新内容"
+                echo ""
+                echo "$COMMITS"
+              } > "$NOTES_FILE"
+            else
+              {
+                echo "### 更新内容"
+                echo ""
+                echo "- ChuImage ${TAG} 常规优化与问题修复"
+              } > "$NOTES_FILE"
+            fi
+          fi
+
+          echo "=== Release Notes ==="
+          cat "$NOTES_FILE"
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "GitHub Release $TAG 已存在，覆盖上传最新构建产物并更新说明..."
+            gh release upload "$TAG" release-assets/* --clobber
+            gh release edit "$TAG" --notes-file "$NOTES_FILE"
+          else
+            args=(release create "$TAG" release-assets/* --title "ChuImage $TAG" --notes-file "$NOTES_FILE")
             if [[ "$PRERELEASE" == "true" ]]; then
               args+=(--prerelease)
-            fi
-            if [[ -n "$RELEASE_NOTES" ]]; then
-              args+=(--notes "$RELEASE_NOTES")
-            else
-              args+=(--generate-notes)
             fi
             gh "${args[@]}"
           fi
